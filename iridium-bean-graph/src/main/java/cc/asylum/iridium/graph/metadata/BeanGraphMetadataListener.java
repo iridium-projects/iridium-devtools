@@ -1,4 +1,4 @@
-package cc.asylum.iridium.graph;
+package cc.asylum.iridium.graph.metadata;
 
 import cc.asylum.iridium.codegen.ServiceProvider;
 import cc.asylum.iridium.codegen.bean.BeanDependencySpec;
@@ -50,7 +50,7 @@ public final class BeanGraphMetadataListener implements BeanGenerationListener {
     }
   }
 
-  static String renderJson(final String registrarFqcn, final BeanMetadata metadata) {
+  public static String renderJson(final String registrarFqcn, final BeanMetadata metadata) {
     final StringBuilder sb = new StringBuilder(512);
     sb.append("{\"registrar\":");
     appendString(sb, registrarFqcn);

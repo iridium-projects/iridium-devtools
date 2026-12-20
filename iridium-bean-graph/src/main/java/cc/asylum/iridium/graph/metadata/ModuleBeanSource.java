@@ -1,4 +1,4 @@
-package cc.asylum.iridium.graph;
+package cc.asylum.iridium.graph.metadata;
 
 /**
  * Pairs a module's {@link ModuleBeanMetadata} with the classpath location

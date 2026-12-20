@@ -1,5 +1,6 @@
-package cc.asylum.iridium.graph;
+package cc.asylum.iridium.graph.io;
 
+import cc.asylum.iridium.graph.model.BeanGraph;
 import cc.asylum.iridium.serialization.Serializable;
 import cc.asylum.iridium.serialization.Serializers;
 import cc.asylum.iridium.serialization.ValueTarget;

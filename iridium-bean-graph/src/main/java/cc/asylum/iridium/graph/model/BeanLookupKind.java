@@ -1,4 +1,4 @@
-package cc.asylum.iridium.graph;
+package cc.asylum.iridium.graph.model;
 
 /**
  * Lookup strategy used when resolving a bean dependency from the pool.

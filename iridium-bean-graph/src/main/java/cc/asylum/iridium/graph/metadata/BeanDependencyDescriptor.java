@@ -1,4 +1,6 @@
-package cc.asylum.iridium.graph;
+package cc.asylum.iridium.graph.metadata;
+
+import cc.asylum.iridium.graph.model.BeanLookupKind;
 
 import cc.asylum.iridium.serialization.Serializable;
 

@@ -1,4 +1,4 @@
-package cc.asylum.iridium.graph;
+package cc.asylum.iridium.graph.model;
 
 /**
  * Resolution outcome for a declared bean dependency.

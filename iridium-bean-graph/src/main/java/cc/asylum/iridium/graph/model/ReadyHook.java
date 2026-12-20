@@ -1,4 +1,4 @@
-package cc.asylum.iridium.graph;
+package cc.asylum.iridium.graph.model;
 
 import cc.asylum.iridium.serialization.Serializable;
 
