@@ -11,8 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import cc.asylum.iridium.Iridium;
+import cc.asylum.iridium.core.bean.BeanPool;
 import cc.asylum.iridium.core.util.Strings;
-import cc.asylum.iridium.web.webserver.WebServer;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -44,11 +45,11 @@ public final class Reloader {
   private final Runnable rebindAction;
 
   public Reloader(final Instrumentation instrumentation) {
-    this(instrumentation, () -> {}, WebServer::reload);
+    this(instrumentation, () -> {}, Reloader::reloadApplication);
   }
 
   public Reloader(final Instrumentation instrumentation, final Runnable onRestartRequired) {
-    this(instrumentation, onRestartRequired, WebServer::reload);
+    this(instrumentation, onRestartRequired, Reloader::reloadApplication);
   }
 
   Reloader(
@@ -154,6 +155,10 @@ public final class Reloader {
       log.error("class missing during batch redefinition", exception);
       return false;
     }
+  }
+
+  private static void reloadApplication() {
+    BeanPool.instance().find(Iridium.class).orElseGet(Iridium::new).reload();
   }
 
   private void rebind() {

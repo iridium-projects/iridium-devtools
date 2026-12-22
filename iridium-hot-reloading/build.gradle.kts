@@ -8,7 +8,7 @@ plugins {
 dependencies {
     api(platform(iridiumLibs.iridium.platform))
     api(iridiumLibs.iridium.core)
-    api(iridiumLibs.iridium.web)
+    api(iridiumLibs.iridium)
 }
 
 tasks.jar {
