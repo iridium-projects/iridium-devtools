@@ -39,9 +39,11 @@ public final class OpenApiGenerator {
     if (config.mode().includesServer()) {
       serverCount = emitServerApis(forgery, spec, config);
     }
+
     if (config.mode().includesClient()) {
       clientCount = emitClientApis(forgery, spec, config);
     }
+
     if (config.generateModels()) {
       modelCount = emitModels(forgery, spec, config);
     }
@@ -54,8 +56,9 @@ public final class OpenApiGenerator {
       final ApiSpec spec,
       final GeneratorConfig config) {
     for (final ApiInterfaceModel api : spec.apis()) {
-      writeSource(forgery, ServerApiEmitter.emit(api, config), config);
+      OpenApiGenerator.writeSource(forgery, ServerApiEmitter.emit(api, config), config);
     }
+
     return spec.apis().size();
   }
 
@@ -64,8 +67,9 @@ public final class OpenApiGenerator {
       final ApiSpec spec,
       final GeneratorConfig config) {
     for (final ApiInterfaceModel api : spec.apis()) {
-      writeSource(forgery, ClientApiEmitter.emit(api, spec.serverUrl(), config), config);
+      OpenApiGenerator.writeSource(forgery, ClientApiEmitter.emit(api, spec.serverUrl(), config), config);
     }
+
     return spec.apis().size();
   }
 
@@ -74,8 +78,9 @@ public final class OpenApiGenerator {
       final ApiSpec spec,
       final GeneratorConfig config) {
     for (final ModelType model : spec.models()) {
-      writeSource(forgery, ModelEmitter.emit(model, config), config);
+      OpenApiGenerator.writeSource(forgery, ModelEmitter.emit(model, config), config);
     }
+
     return spec.models().size();
   }
 

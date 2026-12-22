@@ -60,18 +60,18 @@ public final class OpenApiGeneratorCommand implements Callable<Integer> {
   @Override
   public Integer call() {
     final GeneratorConfig config = GeneratorConfig.from(
-        spec,
-        output,
-        basePackage,
-        apiPackage,
-        modelPackage,
+        this.spec,
+        this.output,
+        this.basePackage,
+        this.apiPackage,
+        this.modelPackage,
         GenerationMode.parse(mode),
         ApiGrouping.parse(grouping),
-        interfaceSuffix,
-        generateModels,
-        validation,
-        openApiAnnotations,
-        blocking);
+        this.interfaceSuffix,
+        this.generateModels,
+        this.validation,
+        this.openApiAnnotations,
+        this.blocking);
 
     final GenerationResult result = OpenApiGenerator.generate(config);
     System.out.printf(

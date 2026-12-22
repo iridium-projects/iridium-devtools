@@ -7,12 +7,26 @@ import java.util.Locale;
  */
 public enum ApiGrouping {
 
-  /** Groups operations by their first OpenAPI tag. */
-  TAG,
-  /** Groups operations by their first non-variable path segment. */
-  PATH,
-  /** Places every operation in a single interface. */
-  SINGLE;
+  /**
+   * Groups operations by their first OpenAPI tag.
+   */
+  TAG("tag"),
+
+  /**
+   * Groups operations by their first non-variable path segment.
+   */
+  PATH("path"),
+
+  /**
+   * Places every operation in a single interface.
+   */
+  SINGLE("single");
+
+  private final String parsed;
+
+  ApiGrouping(final String parsed) {
+    this.parsed = parsed;
+  }
 
   /**
    * Parses a grouping strategy case-insensitively.
@@ -24,12 +38,15 @@ public enum ApiGrouping {
     if (raw == null || raw.isBlank()) {
       return TAG;
     }
-    return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-      case "tag" -> TAG;
-      case "path" -> PATH;
-      case "single" -> SINGLE;
-      default -> throw new IllegalArgumentException(
-          "Unknown grouping strategy '" + raw + "' (expected tag, path, or single)");
-    };
+
+    final String normalized = raw.trim();
+
+    for (final ApiGrouping grouping : values()) {
+      if (grouping.parsed.equalsIgnoreCase(normalized)) {
+        return grouping;
+      }
+    }
+
+    throw new IllegalArgumentException("Unknown grouping strategy '" + raw + "' (expected tag, path, or single)");
   }
 }

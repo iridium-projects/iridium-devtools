@@ -11,13 +11,13 @@ public final class JavaIdentifiers {
 
   private static final Pattern WORD_SPLIT = Pattern.compile("[^A-Za-z0-9]+");
   private static final Set<String> JAVA_KEYWORDS = Set.of(
-      "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
-      "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",
-      "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
-      "interface", "long", "native", "new", "package", "private", "protected", "public",
-      "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
-      "throw", "throws", "transient", "try", "void", "volatile", "while", "var", "record",
-      "sealed", "permits", "yield", "true", "false", "null");
+    "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
+    "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",
+    "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
+    "interface", "long", "native", "new", "package", "private", "protected", "public",
+    "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
+    "throw", "throws", "transient", "try", "void", "volatile", "while", "var", "record",
+    "sealed", "permits", "yield", "true", "false", "null");
 
   private JavaIdentifiers() {
   }
@@ -26,10 +26,12 @@ public final class JavaIdentifiers {
     if (raw == null || raw.isBlank()) {
       return "Value";
     }
+
     final StringBuilder builder = new StringBuilder();
     for (final String part : WORD_SPLIT.split(raw)) {
-      appendCapitalized(builder, part);
+      JavaIdentifiers.appendCapitalized(builder, part);
     }
+
     final String result = builder.toString();
     return result.isEmpty() ? "Value" : guardLeadingDigit(result);
   }
@@ -44,11 +46,13 @@ public final class JavaIdentifiers {
     if (raw == null || raw.isBlank()) {
       return "UNKNOWN";
     }
+
     final String normalized = WORD_SPLIT.matcher(raw.trim()).replaceAll("_");
     final String trimmed = trimUnderscores(normalized).toUpperCase(Locale.ROOT);
     if (trimmed.isEmpty()) {
       return "UNKNOWN";
     }
+
     return Character.isDigit(trimmed.charAt(0)) ? "_" + trimmed : trimmed;
   }
 
@@ -56,6 +60,7 @@ public final class JavaIdentifiers {
     if (identifier == null || identifier.isBlank()) {
       return "value";
     }
+
     final String safe = guardLeadingDigit(identifier);
     return JAVA_KEYWORDS.contains(safe) ? safe + "_" : safe;
   }
@@ -64,6 +69,7 @@ public final class JavaIdentifiers {
     if (ref == null || ref.isBlank()) {
       return "";
     }
+
     final int slash = ref.lastIndexOf('/');
     return slash >= 0 ? ref.substring(slash + 1) : ref;
   }
@@ -72,6 +78,7 @@ public final class JavaIdentifiers {
     if (part.isEmpty()) {
       return;
     }
+
     builder.append(Character.toUpperCase(part.charAt(0)));
     if (part.length() > 1) {
       builder.append(part.substring(1));

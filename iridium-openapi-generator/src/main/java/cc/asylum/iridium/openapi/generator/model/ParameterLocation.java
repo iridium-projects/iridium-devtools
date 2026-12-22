@@ -1,7 +1,5 @@
 package cc.asylum.iridium.openapi.generator.model;
 
-import java.util.Locale;
-
 /**
  * Supported OpenAPI parameter locations.
  */
@@ -26,12 +24,15 @@ public enum ParameterLocation {
     if (raw == null || raw.isBlank()) {
       return QUERY;
     }
-    return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-      case "path" -> PATH;
-      case "query" -> QUERY;
-      case "header" -> HEADER;
-      case "cookie" -> COOKIE;
-      default -> throw new IllegalArgumentException("Unsupported OpenAPI parameter location: " + raw);
-    };
+
+    final String normalized = raw.trim();
+
+    for (final ParameterLocation location : values()) {
+      if (location.openApiName.equalsIgnoreCase(normalized)) {
+        return location;
+      }
+    }
+
+    throw new IllegalArgumentException("Unsupported OpenAPI parameter location: " + raw);
   }
 }

@@ -42,17 +42,22 @@ final class OpenApiAnnotationEmitter {
     AnnotationHelper.putIfNotBlank(builder, "operationId", operation.operationId());
     AnnotationHelper.putIfNotBlank(builder, "summary", operation.summary());
     AnnotationHelper.putIfNotBlank(builder, "description", operation.description());
+
     if (!operation.tags().isEmpty()) {
       builder.member("tags", operation.tags());
     }
+
     if (operation.deprecated()) {
       builder.member("deprecated", true);
     }
-    addParameters(builder, operation.parameters());
+
+
+    OpenApiAnnotationEmitter.addParameters(builder, operation.parameters());
     if (operation.requestBody() != null) {
       builder.member("requestBody", requestBodyAnnotation(operation.requestBody()));
     }
-    addResponses(builder, operation.responses());
+
+    OpenApiAnnotationEmitter.addResponses(builder, operation.responses());
   }
 
   private static void addParameters(
@@ -64,6 +69,7 @@ final class OpenApiAnnotationEmitter {
     final List<AnnotationUse> annotations = parameters.stream()
         .map(OpenApiAnnotationEmitter::parameterAnnotation)
         .toList();
+
     builder.member("parameters", annotations.size() == 1 ? annotations.getFirst() : annotations);
   }
 
@@ -72,9 +78,11 @@ final class OpenApiAnnotationEmitter {
       builder.member("name", parameter.name());
       builder.member("in", parameter.location().openApiName());
       AnnotationHelper.putIfNotBlank(builder, "description", parameter.description());
+
       if (parameter.required()) {
         builder.member("required", true);
       }
+
       AnnotationHelper.putIfNotBlank(builder, "example", parameter.example());
       if (parameter.deprecated()) {
         builder.member("deprecated", true);
@@ -88,9 +96,11 @@ final class OpenApiAnnotationEmitter {
       if (!body.required()) {
         builder.member("required", false);
       }
+
       if (isNonDefaultMediaType(body.mediaType())) {
         builder.member("mediaType", body.mediaType());
       }
+
       AnnotationHelper.putIfNotBlank(builder, "example", body.example());
     });
   }
@@ -101,9 +111,11 @@ final class OpenApiAnnotationEmitter {
     if (responses.isEmpty()) {
       return;
     }
+
     final List<AnnotationUse> annotations = responses.stream()
         .map(OpenApiAnnotationEmitter::responseAnnotation)
         .toList();
+
     builder.member("responses", annotations.size() == 1 ? annotations.getFirst() : annotations);
   }
 
@@ -112,10 +124,12 @@ final class OpenApiAnnotationEmitter {
       if (response.code() != null && !DEFAULT_RESPONSE_CODE.equals(response.code())) {
         builder.member("code", response.code());
       }
+
       AnnotationHelper.putIfNotBlank(builder, "description", response.description());
       if (isNonDefaultMediaType(response.mediaType())) {
         builder.member("mediaType", response.mediaType());
       }
+
       AnnotationHelper.putIfNotBlank(builder, "example", response.example());
     });
   }

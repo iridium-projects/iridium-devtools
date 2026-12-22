@@ -26,7 +26,8 @@ final class ServerApiEmitter {
   static SourceFile emit(final ApiInterfaceModel api, final GeneratorConfig config) {
     return Forgery.file(config.apiPackage(), file -> file.interface_(api.name(), iface -> {
       iface.public_();
-      decorateInterface(iface, api, config);
+      ServerApiEmitter.decorateInterface(iface, api, config);
+
       for (final ApiOperationModel operation : api.operations()) {
         iface.method(operation.methodName(), method -> configureMethod(method, api, operation, config));
       }
@@ -34,15 +35,17 @@ final class ServerApiEmitter {
   }
 
   private static void decorateInterface(
-      final InterfaceBuilder iface,
-      final ApiInterfaceModel api,
-      final GeneratorConfig config) {
+    final InterfaceBuilder iface,
+    final ApiInterfaceModel api,
+    final GeneratorConfig config) {
     if (api.tagDescription() != null && !api.tagDescription().isBlank()) {
       iface.javadoc(api.tagDescription());
     }
+
     if (config.openApiAnnotations()) {
       iface.annotation(OpenApiAnnotationEmitter.tagAnnotation(api));
     }
+
     iface.annotation(controllerAnnotation(api.basePath()));
     if (api.blocking()) {
       iface.annotation(IridiumTypes.BLOCKING);
@@ -50,38 +53,45 @@ final class ServerApiEmitter {
   }
 
   private static void configureMethod(
-      final MethodBuilder method,
-      final ApiInterfaceModel api,
-      final ApiOperationModel operation,
-      final GeneratorConfig config) {
+    final MethodBuilder method,
+    final ApiInterfaceModel api,
+    final ApiOperationModel operation,
+    final GeneratorConfig config) {
     method.public_().abstract_();
     method.returns(operation.returnType());
-    applyMethodJavadoc(method, operation);
+    ServerApiEmitter.applyMethodJavadoc(method, operation);
+
     if (config.openApiAnnotations()) {
       method.annotation(OpenApiAnnotationEmitter.openApiAnnotation(operation));
     }
+
     method.annotation(httpMappingAnnotation(operation));
     if (operation.producesXml()) {
       method.annotation(AnnotationHelper.value(
-          IridiumTypes.PRODUCES,
-          AnnotationHelper.enumValue(IridiumTypes.RESPONSE_TYPE, RESPONSE_TYPE_XML)));
+        IridiumTypes.PRODUCES,
+        AnnotationHelper.enumValue(IridiumTypes.RESPONSE_TYPE, RESPONSE_TYPE_XML))
+      );
     }
+
     if (operation.blocking() && !api.blocking()) {
       method.annotation(IridiumTypes.BLOCKING);
     }
+
     if (operation.deprecated()) {
       method.annotation(Deprecated.class);
     }
-    addParameters(method, operation, config.validation());
+
+    ServerApiEmitter.addParameters(method, operation, config.validation());
   }
 
   private static void addParameters(
-      final MethodBuilder method,
-      final ApiOperationModel operation,
-      final boolean validation) {
+    final MethodBuilder method,
+    final ApiOperationModel operation,
+    final boolean validation) {
     for (final ApiParameterModel parameter : operation.parameters()) {
       method.parameter(parameter.type(), parameter.javaName(), param -> configureParameter(param, parameter));
     }
+
     final ApiRequestBodyModel body = operation.requestBody();
     if (body != null) {
       method.parameter(body.type(), body.paramName(), param -> configureBodyParameter(param, body, validation));
@@ -89,23 +99,24 @@ final class ServerApiEmitter {
   }
 
   private static void configureParameter(
-      final ParameterBuilder param,
-      final ApiParameterModel model) {
+    final ParameterBuilder param,
+    final ApiParameterModel model) {
     param.annotation(bindingAnnotation(model));
   }
 
   private static void configureBodyParameter(
-      final ParameterBuilder param,
-      final ApiRequestBodyModel body,
-      final boolean validation) {
+    final ParameterBuilder param,
+    final ApiRequestBodyModel body,
+    final boolean validation) {
     if (validation) {
       param.annotation(IridiumTypes.VALID);
     }
+
     if (body.required()) {
       param.annotation(IridiumTypes.REQUEST_BODY);
     } else {
       param.annotation(AnnotationHelper.build(
-          IridiumTypes.REQUEST_BODY, builder -> builder.member("required", false)));
+        IridiumTypes.REQUEST_BODY, builder -> builder.member("required", false)));
     }
   }
 
@@ -113,6 +124,7 @@ final class ServerApiEmitter {
     if (basePath == null || basePath.isBlank()) {
       return AnnotationUse.of(IridiumTypes.REST_CONTROLLER);
     }
+
     return AnnotationHelper.value(IridiumTypes.REST_CONTROLLER, basePath);
   }
 
@@ -121,9 +133,11 @@ final class ServerApiEmitter {
     if (mapping == null) {
       throw new IllegalArgumentException("Unsupported HTTP method: " + operation.httpMethod());
     }
+
     if (operation.relativePath() == null || operation.relativePath().isBlank()) {
       return AnnotationUse.of(mapping);
     }
+
     return AnnotationHelper.value(mapping, operation.relativePath());
   }
 
@@ -137,21 +151,23 @@ final class ServerApiEmitter {
   }
 
   private static AnnotationUse namedParameterAnnotation(
-      final TypeRef annotationType,
-      final ApiParameterModel model) {
+    final TypeRef annotationType,
+    final ApiParameterModel model) {
     return AnnotationHelper.build(annotationType, builder -> {
       builder.member("value", model.name());
       if (!model.required()) {
         builder.member("required", false);
       }
+
       AnnotationHelper.putIfNotBlank(builder, "defaultValue", model.defaultValue());
     });
   }
 
   private static void applyMethodJavadoc(final MethodBuilder method, final ApiOperationModel operation) {
     final String text = operation.description() != null && !operation.description().isBlank()
-        ? operation.description()
-        : operation.summary();
+      ? operation.description()
+      : operation.summary();
+
     if (text != null && !text.isBlank()) {
       method.javadoc(text);
     }

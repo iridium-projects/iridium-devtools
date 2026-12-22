@@ -1,7 +1,9 @@
 package cc.asylum.iridium.openapi.generator.config;
 
+import lombok.NonNull;
+import org.apache.commons.lang3.StringUtils;
+
 import java.nio.file.Path;
-import java.util.Objects;
 
 /**
  * Immutable configuration passed to {@code OpenApiGenerator}.
@@ -19,26 +21,20 @@ import java.util.Objects;
  * @param blocking whether generated server interfaces should be marked {@code @Blocking} globally
  */
 public record GeneratorConfig(
-    Path inputSpec,
-    Path outputDir,
-    String apiPackage,
-    String modelPackage,
-    GenerationMode mode,
-    ApiGrouping grouping,
-    String interfaceSuffix,
-    boolean generateModels,
-    boolean validation,
-    boolean openApiAnnotations,
-    boolean blocking) {
+  @NonNull Path inputSpec,
+  @NonNull Path outputDir,
+  @NonNull String apiPackage,
+  @NonNull String modelPackage,
+  @NonNull GenerationMode mode,
+  @NonNull ApiGrouping grouping,
+  String interfaceSuffix,
+  boolean generateModels,
+  boolean validation,
+  boolean openApiAnnotations,
+  boolean blocking) {
 
   public GeneratorConfig {
-    Objects.requireNonNull(inputSpec, "inputSpec");
-    Objects.requireNonNull(outputDir, "outputDir");
-    Objects.requireNonNull(apiPackage, "apiPackage");
-    Objects.requireNonNull(modelPackage, "modelPackage");
-    Objects.requireNonNull(mode, "mode");
-    Objects.requireNonNull(grouping, "grouping");
-    interfaceSuffix = isBlank(interfaceSuffix) ? VendorExtensions.DEFAULT_INTERFACE_SUFFIX : interfaceSuffix.trim();
+    interfaceSuffix = StringUtils.isBlank(interfaceSuffix) ? VendorExtensions.DEFAULT_INTERFACE_SUFFIX : interfaceSuffix.trim();
   }
 
   /**
@@ -58,12 +54,12 @@ public record GeneratorConfig(
       final boolean validation,
       final boolean openApiAnnotations,
       final boolean blocking) {
-    final String effectiveBase = isBlank(basePackage) ? VendorExtensions.DEFAULT_BASE_PACKAGE : basePackage.trim();
-    final String resolvedApi = isBlank(apiPackage)
+    final String effectiveBase = StringUtils.isBlank(basePackage) ? VendorExtensions.DEFAULT_BASE_PACKAGE : basePackage.trim();
+    final String resolvedApi = StringUtils.isBlank(apiPackage)
         ? effectiveBase + "." + VendorExtensions.DEFAULT_API_SUBPACKAGE
         : apiPackage.trim();
 
-    final String resolvedModel = isBlank(modelPackage)
+    final String resolvedModel = StringUtils.isBlank(modelPackage)
         ? effectiveBase + "." + VendorExtensions.DEFAULT_MODEL_SUBPACKAGE
         : modelPackage.trim();
 
@@ -79,9 +75,5 @@ public record GeneratorConfig(
         validation,
         openApiAnnotations,
         blocking);
-  }
-
-  private static boolean isBlank(final String value) {
-    return value == null || value.isBlank();
   }
 }

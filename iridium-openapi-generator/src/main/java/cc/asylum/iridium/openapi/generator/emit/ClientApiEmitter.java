@@ -24,9 +24,11 @@ final class ClientApiEmitter {
       final String serverUrl,
       final GeneratorConfig config) {
     final String clientName = api.name() + VendorExtensions.CLIENT_INTERFACE_SUFFIX;
+
     return Forgery.file(config.apiPackage(), file -> file.interface_(clientName, iface -> {
       iface.public_();
       iface.annotation(httpClientAnnotation(api.tagName(), serverUrl));
+
       for (final ApiOperationModel operation : api.operations()) {
         iface.method(operation.methodName(), method -> configureMethod(method, operation));
       }
@@ -37,6 +39,7 @@ final class ClientApiEmitter {
     method.public_().abstract_();
     method.returns(operation.returnType());
     method.annotation(requestMappingAnnotation(operation));
+
     for (final ApiParameterModel parameter : operation.parameters()) {
       method.parameter(parameter.type(), parameter.javaName());
     }

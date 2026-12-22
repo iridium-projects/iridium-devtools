@@ -39,6 +39,7 @@ final class ModelEmitter {
       if (model.description() != null && !model.description().isBlank()) {
         record.javadoc(model.description());
       }
+
       record.annotation(serializableAnnotation(model.supportsXml()));
       addFields(record, model.fields(), config.validation());
     }));
@@ -50,6 +51,7 @@ final class ModelEmitter {
       if (model.description() != null && !model.description().isBlank()) {
         enumBuilder.javadoc(model.description());
       }
+
       for (final String value : model.values()) {
         enumBuilder.constant(JavaIdentifiers.toEnumConstant(value));
       }
@@ -57,21 +59,22 @@ final class ModelEmitter {
   }
 
   private static void addFields(
-      final RecordBuilder record,
-      final List<ModelField> fields,
-      final boolean validation) {
+    final RecordBuilder record,
+    final List<ModelField> fields,
+    final boolean validation) {
     for (final ModelField field : fields) {
       record.component(field.type(), field.javaName(), component -> configureField(component, field, validation));
     }
   }
 
   private static void configureField(
-      final RecordComponentBuilder component,
-      final ModelField field,
-      final boolean validation) {
+    final RecordComponentBuilder component,
+    final ModelField field,
+    final boolean validation) {
     if (field.description() != null && !field.description().isBlank()) {
       component.javadoc(field.description());
     }
+
     if (validation) {
       applyValidationAnnotations(component, field.constraints());
     }
@@ -81,38 +84,48 @@ final class ModelEmitter {
     if (!supportsXml) {
       return AnnotationUse.of(IridiumTypes.SERIALIZABLE);
     }
+
     final List<AnnotationUse.EnumValue> formats = List.of(
-        AnnotationHelper.enumValue(IridiumTypes.SERIALIZABLE_FORMAT, FORMAT_JSON),
-        AnnotationHelper.enumValue(IridiumTypes.SERIALIZABLE_FORMAT, FORMAT_XML));
+      AnnotationHelper.enumValue(IridiumTypes.SERIALIZABLE_FORMAT, FORMAT_JSON),
+      AnnotationHelper.enumValue(IridiumTypes.SERIALIZABLE_FORMAT, FORMAT_XML)
+    );
+
     return AnnotationHelper.value(IridiumTypes.SERIALIZABLE, formats);
   }
 
   private static void applyValidationAnnotations(
-      final RecordComponentBuilder component,
-      final FieldConstraints constraints) {
+    final RecordComponentBuilder component,
+    final FieldConstraints constraints) {
     if (constraints.escapeHtml()) {
       component.annotation(IridiumTypes.ESCAPE_HTML);
     }
+
     if (constraints.notBlank()) {
       component.annotation(IridiumTypes.NOT_BLANK);
     } else if (constraints.notNull()) {
       component.annotation(IridiumTypes.NOT_NULL);
     }
+
     if (constraints.hasSize()) {
       component.annotation(sizeAnnotation(constraints));
     }
+
     if (constraints.min() != null) {
       component.annotation(AnnotationHelper.value(IridiumTypes.MIN, constraints.min()));
     }
+
     if (constraints.max() != null) {
       component.annotation(AnnotationHelper.value(IridiumTypes.MAX, constraints.max()));
     }
+
     if (constraints.email()) {
       component.annotation(IridiumTypes.EMAIL);
     }
+
     if (constraints.pattern() != null && !constraints.pattern().isBlank()) {
-      component.annotation(AnnotationHelper.build(
-          IridiumTypes.PATTERN, builder -> builder.member("regexp", constraints.pattern())));
+      component.annotation(AnnotationHelper.build(IridiumTypes.PATTERN, builder -> {
+        builder.member("regexp", constraints.pattern());
+      }));
     }
   }
 
@@ -121,6 +134,7 @@ final class ModelEmitter {
       if (constraints.minSize() != null) {
         builder.member("min", constraints.minSize());
       }
+
       if (constraints.maxSize() != null) {
         builder.member("max", constraints.maxSize());
       }

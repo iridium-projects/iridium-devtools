@@ -1,18 +1,30 @@
 package cc.asylum.iridium.openapi.generator.config;
 
-import java.util.Locale;
-
 /**
  * Selects which interface types the generator emits from an OpenAPI document.
  */
 public enum GenerationMode {
 
-  /** Generates {@code @RestController} server interfaces. */
-  SERVER,
-  /** Generates {@code @HttpClient} client interfaces. */
-  CLIENT,
-  /** Generates both server and client interfaces. */
-  BOTH;
+  /**
+   * Generates {@code @RestController} server interfaces.
+   */
+  SERVER("server"),
+
+  /**
+   * Generates {@code @HttpClient} client interfaces.
+   */
+  CLIENT("client"),
+
+  /**
+   * Generates both server and client interfaces.
+   */
+  BOTH("both");
+
+  private final String parsed;
+
+  GenerationMode(final String parsed) {
+    this.parsed = parsed;
+  }
 
   /**
    * Parses a mode string case-insensitively.
@@ -24,13 +36,16 @@ public enum GenerationMode {
     if (raw == null || raw.isBlank()) {
       return SERVER;
     }
-    return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-      case "server" -> SERVER;
-      case "client" -> CLIENT;
-      case "both" -> BOTH;
-      default -> throw new IllegalArgumentException(
-          "Unknown generation mode '" + raw + "' (expected server, client, or both)");
-    };
+
+    final String normalized = raw.trim();
+
+    for (final GenerationMode mode : values()) {
+      if (mode.parsed.equalsIgnoreCase(normalized)) {
+        return mode;
+      }
+    }
+
+    throw new IllegalArgumentException("Unknown generation mode '" + raw + "' (expected server, client, or both)");
   }
 
   /**
