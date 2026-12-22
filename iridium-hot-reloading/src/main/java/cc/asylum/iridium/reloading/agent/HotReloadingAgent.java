@@ -66,7 +66,7 @@ public final class HotReloadingAgent {
     }
       : () -> log.warn("structural change detected; restart the application to apply");
 
-    final var reloader = new Reloader(this.instrumentation, onRestart);
+    final var reloader = new Reloader(this.instrumentation, watchDirs, onRestart);
 
     Thread.ofPlatform()
       .name("hot-reload-watcher")

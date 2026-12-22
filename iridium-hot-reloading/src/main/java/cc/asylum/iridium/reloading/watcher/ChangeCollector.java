@@ -58,9 +58,12 @@ public final class ChangeCollector {
         continue;
       }
 
-      if (event.kind() != ENTRY_DELETE) {
-        this.recordIfChanged(matchedRoot, file);
+      if (event.kind() == ENTRY_DELETE) {
+        this.seen.remove(file);
+        continue;
       }
+
+      this.recordIfChanged(matchedRoot, file);
     }
 
     registry.resetOrRemove(key);

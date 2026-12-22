@@ -7,8 +7,10 @@ import java.lang.instrument.UnmodifiableClassException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import cc.asylum.iridium.Iridium;
@@ -30,6 +32,7 @@ public final class Reloader {
   public enum Outcome {
     NO_OP,
     RELOADED,
+    DEFERRED,
     RESTART_REQUIRED,
     FAILED
   }
@@ -41,15 +44,25 @@ public final class Reloader {
   );
 
   private final Instrumentation instrumentation;
+  private final List<Path> watchRoots;
+  private final ClassLoader classLoader;
   private final Runnable onRestartRequired;
   private final Runnable rebindAction;
 
   public Reloader(final Instrumentation instrumentation) {
-    this(instrumentation, () -> {}, Reloader::reloadApplication);
+    this(instrumentation, List.of(), defaultClassLoader(), () -> {}, Reloader::reloadApplication);
   }
 
   public Reloader(final Instrumentation instrumentation, final Runnable onRestartRequired) {
-    this(instrumentation, onRestartRequired, Reloader::reloadApplication);
+    this(instrumentation, List.of(), defaultClassLoader(), onRestartRequired, Reloader::reloadApplication);
+  }
+
+  public Reloader(
+      final Instrumentation instrumentation,
+      final List<Path> watchRoots,
+      final Runnable onRestartRequired
+  ) {
+    this(instrumentation, watchRoots, defaultClassLoader(), onRestartRequired, Reloader::reloadApplication);
   }
 
   Reloader(
@@ -57,7 +70,19 @@ public final class Reloader {
       final Runnable onRestartRequired,
       final Runnable rebindAction
   ) {
+    this(instrumentation, List.of(), defaultClassLoader(), onRestartRequired, rebindAction);
+  }
+
+  Reloader(
+      final Instrumentation instrumentation,
+      final List<Path> watchRoots,
+      final ClassLoader classLoader,
+      final Runnable onRestartRequired,
+      final Runnable rebindAction
+  ) {
     this.instrumentation = instrumentation;
+    this.watchRoots = List.copyOf(watchRoots);
+    this.classLoader = classLoader;
     this.onRestartRequired = onRestartRequired;
     this.rebindAction = rebindAction;
   }
@@ -90,21 +115,25 @@ public final class Reloader {
       return Outcome.RESTART_REQUIRED;
     }
 
+    final Optional<String> serviceIssue = BuildReadiness.checkServices(this.watchRoots, this.classLoader);
+    if (serviceIssue.isPresent()) {
+      log.debug("deferring hot reload: {}", serviceIssue.get());
+      return Outcome.DEFERRED;
+    }
+
     final List<ClassDefinition> definitions = new ArrayList<>();
+    final Map<String, Class<?>> loadedClasses = this.indexLoadedClasses();
     boolean needsRebind = hasServiceDescriptorChange(changedResources);
 
     for (final var entry : changedClasses.entrySet()) {
       final var binaryName = entry.getKey();
       final var classFile = entry.getValue();
 
-      if (!Files.isRegularFile(classFile)) {
-        continue;
+      if (generated(binaryName)) {
+        needsRebind = true;
       }
 
-      final Class<?> clazz;
-      try {
-        clazz = Class.forName(binaryName);
-      } catch (final ClassNotFoundException ignored) {
+      if (!Files.isRegularFile(classFile)) {
         continue;
       }
 
@@ -112,14 +141,18 @@ public final class Reloader {
       try {
         bytes = Files.readAllBytes(classFile);
       } catch (final IOException exception) {
-        log.error("failed to read {}", classFile.getFileName(), exception);
-        return Outcome.FAILED;
+        log.debug("deferring hot reload: failed to read {}", classFile.getFileName(), exception);
+        return Outcome.DEFERRED;
       }
 
-      definitions.add(new ClassDefinition(clazz, bytes));
+      if (!BuildReadiness.isValidClassBytes(bytes)) {
+        log.debug("deferring hot reload: incomplete class file {}", classFile.getFileName());
+        return Outcome.DEFERRED;
+      }
 
-      if (generated(binaryName)) {
-        needsRebind = true;
+      final Class<?> clazz = loadedClasses.get(binaryName);
+      if (clazz != null) {
+        definitions.add(new ClassDefinition(clazz, bytes));
       }
     }
 
@@ -127,8 +160,11 @@ public final class Reloader {
       return Outcome.NO_OP;
     }
 
-    if (!definitions.isEmpty() && !this.redefineBatch(definitions)) {
-      return Outcome.RESTART_REQUIRED;
+    if (!definitions.isEmpty()) {
+      final Outcome redefineOutcome = this.redefineBatch(definitions);
+      if (redefineOutcome != Outcome.RELOADED) {
+        return redefineOutcome;
+      }
     }
 
     if (needsRebind) {
@@ -138,7 +174,29 @@ public final class Reloader {
     return Outcome.RELOADED;
   }
 
-  private boolean redefineBatch(final List<ClassDefinition> definitions) {
+  private Map<String, Class<?>> indexLoadedClasses() {
+    final Class<?>[] loaded = this.instrumentation.getAllLoadedClasses();
+    if (loaded == null || loaded.length == 0) {
+      return Map.of();
+    }
+
+    final Map<String, Class<?>> index = new HashMap<>(loaded.length);
+    for (final Class<?> clazz : loaded) {
+      if (clazz == null || clazz.isArray() || clazz.isPrimitive()) {
+        continue;
+      }
+
+      final String name = clazz.getName();
+      final Class<?> existing = index.get(name);
+      if (existing == null || (this.classLoader != null && clazz.getClassLoader() == this.classLoader)) {
+        index.put(name, clazz);
+      }
+    }
+
+    return index;
+  }
+
+  private Outcome redefineBatch(final List<ClassDefinition> definitions) {
     try {
       this.instrumentation.redefineClasses(definitions.toArray(ClassDefinition[]::new));
       if (definitions.size() == 1) {
@@ -146,15 +204,20 @@ public final class Reloader {
       } else {
         log.info("reloaded {} classes", definitions.size());
       }
-      return true;
+      return Outcome.RELOADED;
     } catch (final UnsupportedOperationException | UnmodifiableClassException exception) {
       log.warn("cannot hot-redefine {} class(es): {}", definitions.size(), exception.getMessage());
       this.onRestartRequired.run();
-      return false;
-    } catch (final ClassNotFoundException exception) {
-      log.error("class missing during batch redefinition", exception);
-      return false;
+      return Outcome.RESTART_REQUIRED;
+    } catch (final ClassFormatError | ClassNotFoundException exception) {
+      log.debug("deferring hot reload after transient redefinition error: {}", exception.getMessage());
+      return Outcome.DEFERRED;
     }
+  }
+
+  private static ClassLoader defaultClassLoader() {
+    final ClassLoader context = Thread.currentThread().getContextClassLoader();
+    return context != null ? context : ClassLoader.getSystemClassLoader();
   }
 
   private static void reloadApplication() {
@@ -169,7 +232,9 @@ public final class Reloader {
   static boolean generated(final String binaryName) {
     final var simpleName = Strings.simpleName(binaryName);
 
-    return simpleName.endsWith("RegistrarGenerated") || simpleName.endsWith("Validator");
+    return simpleName.endsWith("RegistrarGenerated")
+        || simpleName.contains("RegistrarGenerated$")
+        || simpleName.endsWith("Validator");
   }
 
   static boolean hasConfigChange(final Set<Path> resources) {

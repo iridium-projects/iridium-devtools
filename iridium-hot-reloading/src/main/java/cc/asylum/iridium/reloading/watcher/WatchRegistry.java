@@ -38,7 +38,9 @@ public final class WatchRegistry {
 
   void registerAvailableRoots() {
     for (final var root : this.roots) {
-      if (this.registeredRoots.contains(root)) {
+      if (!Files.isDirectory(root)) {
+        this.registeredRoots.remove(root);
+      } else if (this.registeredRoots.contains(root)) {
         continue;
       }
 
@@ -83,7 +85,10 @@ public final class WatchRegistry {
 
   void resetOrRemove(final WatchKey key) {
     if (!key.reset()) {
-      this.keyRoots.remove(key);
+      final Path root = this.keyRoots.remove(key);
+      if (root != null && root.equals(key.watchable())) {
+        this.registeredRoots.remove(root);
+      }
     }
   }
 

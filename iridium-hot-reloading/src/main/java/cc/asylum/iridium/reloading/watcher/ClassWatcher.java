@@ -17,32 +17,48 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public final class ClassWatcher implements Runnable {
 
-  private static final long DEFAULT_DEBOUNCE_MILLIS = 120L;
+  private static final long DEFAULT_DEBOUNCE_MILLIS = 250L;
   private static final long POLL_TIMEOUT_MILLIS = 500L;
-  private static final long MAX_DEBOUNCE_WINDOW_MILLIS = 1_000L;
-  private static final int MAX_DEBOUNCE_POLLS = 100;
+  private static final long DEFERRED_RETRY_MILLIS = 250L;
+  private static final long MAX_DEBOUNCE_WINDOW_MILLIS = 3_000L;
+  private static final int MAX_DEBOUNCE_POLLS = 2_000;
+  private static final int MAX_DEFERRED_RETRIES = 20;
   private static final int MAX_CONSECUTIVE_FAILURES = 5;
 
   private final List<Path> roots;
   private final Reloader reloader;
   private final long debounceMillis;
+  private final long deferredRetryMillis;
   private final ChangeCollector collector = new ChangeCollector();
+  private ChangeBatch pending = ChangeBatch.EMPTY;
+  private int deferredRetries = 0;
+  private boolean deferredWarned = false;
+  private int consecutiveFailures = 0;
 
   public ClassWatcher(final Path root, final Reloader reloader) {
-    this(List.of(root), reloader, DEFAULT_DEBOUNCE_MILLIS);
+    this(List.of(root), reloader, DEFAULT_DEBOUNCE_MILLIS, DEFERRED_RETRY_MILLIS);
   }
 
   public ClassWatcher(final List<Path> roots, final Reloader reloader) {
-    this(roots, reloader, DEFAULT_DEBOUNCE_MILLIS);
+    this(roots, reloader, DEFAULT_DEBOUNCE_MILLIS, DEFERRED_RETRY_MILLIS);
   }
 
   ClassWatcher(
     final List<Path> roots,
     final Reloader reloader,
     final long debounceMillis) {
+    this(roots, reloader, debounceMillis, debounceMillis);
+  }
+
+  ClassWatcher(
+    final List<Path> roots,
+    final Reloader reloader,
+    final long debounceMillis,
+    final long deferredRetryMillis) {
     this.roots = List.copyOf(roots);
     this.reloader = reloader;
     this.debounceMillis = debounceMillis;
+    this.deferredRetryMillis = deferredRetryMillis;
   }
 
   /**
@@ -51,31 +67,31 @@ public final class ClassWatcher implements Runnable {
    */
   @Override
   public void run() {
-    int consecutiveFailures = 0;
-
-    while (!Thread.currentThread().isInterrupted() && consecutiveFailures < MAX_CONSECUTIVE_FAILURES) {
+    while (!Thread.currentThread().isInterrupted() && this.consecutiveFailures < MAX_CONSECUTIVE_FAILURES) {
       try {
         if (this.watchOnce()) {
-          consecutiveFailures = 0;
+          this.consecutiveFailures = 0;
         } else {
-          consecutiveFailures++;
+          this.consecutiveFailures++;
         }
       } catch (final InterruptedException exception) {
         Thread.currentThread().interrupt();
         return;
-      } catch (final Exception exception) {
-        consecutiveFailures++;
+      } catch (final VirtualMachineError error) {
+        throw error;
+      } catch (final Throwable failure) {
+        this.consecutiveFailures++;
         log.error(
           "class watcher failed ({}/{})",
-          consecutiveFailures,
+          this.consecutiveFailures,
           MAX_CONSECUTIVE_FAILURES,
-          exception
+          failure
         );
       }
     }
 
-    if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-      log.error("class watcher circuit breaker tripped after {} failures; stopping watcher", consecutiveFailures);
+    if (this.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+      log.error("class watcher circuit breaker tripped after {} failures; stopping watcher", this.consecutiveFailures);
     }
   }
 
@@ -90,25 +106,67 @@ public final class ClassWatcher implements Runnable {
       }
 
       boolean processedEvent = false;
-      while (!Thread.currentThread().isInterrupted() && registry.hasKeys()) {
+      while (!Thread.currentThread().isInterrupted()
+        && this.consecutiveFailures < MAX_CONSECUTIVE_FAILURES
+        && registry.hasKeys()) {
         registry.registerAvailableRoots();
 
-        final var firstKey = watchService.poll(POLL_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-        if (firstKey == null) {
-          continue;
+        final long pollMillis = !this.pending.isEmpty() && !this.deferredWarned
+          ? this.deferredRetryMillis
+          : POLL_TIMEOUT_MILLIS;
+
+        final var firstKey = watchService.poll(pollMillis, TimeUnit.MILLISECONDS);
+        if (firstKey != null) {
+          processedEvent = true;
+          this.collector.collect(firstKey, registry);
+          this.debounce(watchService, registry);
+
+          final var batch = this.collector.drain();
+          if (!batch.isEmpty()) {
+            this.pending = this.pending.merge(batch);
+            this.deferredRetries = 0;
+            this.deferredWarned = false;
+          }
         }
 
-        processedEvent = true;
-        this.collector.collect(firstKey, registry);
-        this.debounce(watchService, registry);
-
-        final var batch = this.collector.drain();
-        if (!batch.isEmpty()) {
-          this.reloader.reloadBatch(batch.classes(), batch.resources());
+        if (!this.pending.isEmpty() && (firstKey != null || !this.deferredWarned)) {
+          this.attemptReload();
         }
       }
 
       return processedEvent;
+    }
+  }
+
+  private void attemptReload() {
+    try {
+      final var outcome = this.reloader.reloadBatch(this.pending.classes(), this.pending.resources());
+      if (outcome == Reloader.Outcome.DEFERRED) {
+        this.deferredRetries++;
+        if (this.deferredRetries >= MAX_DEFERRED_RETRIES && !this.deferredWarned) {
+          log.warn("build output remains incomplete after waiting; keeping current state until next build");
+          this.deferredWarned = true;
+        }
+        return;
+      }
+
+      this.pending = ChangeBatch.EMPTY;
+      this.deferredRetries = 0;
+      this.deferredWarned = false;
+      this.consecutiveFailures = 0;
+    } catch (final VirtualMachineError error) {
+      throw error;
+    } catch (final Throwable failure) {
+      this.pending = ChangeBatch.EMPTY;
+      this.deferredRetries = 0;
+      this.deferredWarned = false;
+      this.consecutiveFailures++;
+      log.error(
+        "hot reload failed ({}/{})",
+        this.consecutiveFailures,
+        MAX_CONSECUTIVE_FAILURES,
+        failure
+      );
     }
   }
 
