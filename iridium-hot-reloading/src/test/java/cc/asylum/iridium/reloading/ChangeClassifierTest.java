@@ -11,12 +11,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ChangeClassifierTest {
 
   @Test
-  void detectsGeneratedClasses() {
-    assertTrue(ChangeClassifier.isGeneratedClass("com.example.gen.web.WebRegistrarGenerated"));
-    assertTrue(ChangeClassifier.isGeneratedClass("com.example.gen.web.WebRegistrarGenerated$Handler"));
-    assertTrue(ChangeClassifier.isGeneratedClass("com.example.gen.validation.TaskValidator"));
-    assertFalse(ChangeClassifier.isGeneratedClass("com.example.TaskService"));
+  void detectsGeneratedClassesFromAnnotation() {
+    assertTrue(ChangeClassifier.isGeneratedClass(TestClassBytes.generated("com.example.gen.web.WebRegistrarGenerated")));
+    assertTrue(ChangeClassifier.isGeneratedClass(TestClassBytes.generated("com.example.CustomName")));
+    assertFalse(ChangeClassifier.isGeneratedClass(TestClassBytes.annotated("com.example.OldClass", "Ljava/lang/Deprecated;")));
+    assertFalse(ChangeClassifier.isGeneratedClass(TestClassBytes.plain("com.example.gen.web.WebRegistrarGenerated")));
+    assertFalse(ChangeClassifier.isGeneratedClass(TestClassBytes.plain("com.example.TaskValidator")));
     assertFalse(ChangeClassifier.isGeneratedClass(null));
+    assertFalse(ChangeClassifier.isGeneratedClass(new byte[0]));
+    assertFalse(ChangeClassifier.isGeneratedClass(new byte[] {1, 2, 3}));
   }
 
   @Test

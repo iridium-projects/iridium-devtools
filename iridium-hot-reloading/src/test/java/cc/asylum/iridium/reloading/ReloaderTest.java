@@ -199,10 +199,22 @@ class ReloaderTest {
     final var rebinds = new AtomicInteger();
     final var reloader = new Reloader(instrumentation, restarts::incrementAndGet, rebinds::incrementAndGet);
 
-    final var registrarFile = Files.write(tempDir.resolve("WebRegistrarGenerated.class"), VALID_CLASS_BYTES);
-    final var handlerFile = Files.write(tempDir.resolve("WebRegistrarGenerated$Handler.class"), VALID_CLASS_BYTES);
-    final var validatorFile = Files.write(tempDir.resolve("TaskValidator.class"), VALID_CLASS_BYTES);
-    final var plainFile = Files.write(tempDir.resolve("UnloadedService.class"), VALID_CLASS_BYTES);
+    final var registrarFile = Files.write(
+        tempDir.resolve("WebRegistrarGenerated.class"),
+        TestClassBytes.generated("com.example.gen.web.WebRegistrarGenerated")
+    );
+    final var handlerFile = Files.write(
+        tempDir.resolve("WebRegistrarGenerated$Handler.class"),
+        TestClassBytes.generated("com.example.gen.web.WebRegistrarGenerated$Handler")
+    );
+    final var validatorFile = Files.write(
+        tempDir.resolve("TaskValidator.class"),
+        TestClassBytes.generated("com.example.gen.validation.TaskValidator")
+    );
+    final var plainFile = Files.write(
+        tempDir.resolve("UnloadedService.class"),
+        TestClassBytes.plain("com.example.UnloadedService")
+    );
 
     final var outcome = reloader.reloadBatch(
         Map.of(
@@ -218,6 +230,26 @@ class ReloaderTest {
     verify(instrumentation, never()).redefineClasses(any(ClassDefinition[].class));
     assertEquals(0, restarts.get());
     assertEquals(1, rebinds.get());
+  }
+
+  @Test
+  void doesNotRebindForUnannotatedClassWithValidatorOrGeneratedName(@TempDir final Path tempDir) throws Exception {
+    final var instrumentation = mock(Instrumentation.class);
+    when(instrumentation.getAllLoadedClasses()).thenReturn(new Class<?>[0]);
+    final var restarts = new AtomicInteger();
+    final var rebinds = new AtomicInteger();
+    final var reloader = new Reloader(instrumentation, restarts::incrementAndGet, rebinds::incrementAndGet);
+
+    final var validatorFile = Files.write(
+        tempDir.resolve("CustomValidator.class"),
+        TestClassBytes.plain("com.example.CustomValidator")
+    );
+    final var outcome = reloader.reloadBatch(Map.of("com.example.CustomValidator", validatorFile), Set.of());
+
+    assertEquals(Reloader.Outcome.NO_OP, outcome);
+    verify(instrumentation, never()).redefineClasses(any(ClassDefinition[].class));
+    assertEquals(0, restarts.get());
+    assertEquals(0, rebinds.get());
   }
 
   @Test

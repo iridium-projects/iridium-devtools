@@ -1,18 +1,22 @@
 package cc.asylum.iridium.reloading;
 
+import java.lang.classfile.Attributes;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassModel;
+import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
 import cc.asylum.iridium.core.util.PathUtils;
-import cc.asylum.iridium.core.util.StringUtils;
 
 /**
- * Classifies changed class names and resource paths to decide whether a reload
+ * Classifies changed class bytecode and resource paths to decide whether a reload
  * batch requires a JVM restart, a wiring rebind, or can be ignored.
  */
 final class ChangeClassifier {
 
+  private static final String GENERATED_ANNOTATION_DESCRIPTOR = "Lcc/asylum/iridium/codegen/Generated;";
   private static final String SERVICES_PREFIX = "META-INF/services/";
   private static final List<String> IGNORED_METADATA_PREFIXES = List.of(
       "META-INF/iridium/",
@@ -22,13 +26,22 @@ final class ChangeClassifier {
   private ChangeClassifier() {
   }
 
-  static boolean isGeneratedClass(final String binaryName) {
-    final String simpleName = StringUtils.simpleName(binaryName);
-    return simpleName != null && (
-        simpleName.endsWith("RegistrarGenerated")
-            || simpleName.contains("RegistrarGenerated$")
-            || simpleName.endsWith("Validator")
-    );
+  static boolean isGeneratedClass(final byte[] classBytes) {
+    if (classBytes == null || classBytes.length == 0) {
+      return false;
+    }
+
+    try {
+      final ClassModel model = ClassFile.of().parse(classBytes);
+
+      return model.findAttribute(Attributes.runtimeVisibleAnnotations())
+          .map(RuntimeVisibleAnnotationsAttribute::annotations)
+          .stream()
+          .flatMap(List::stream)
+          .anyMatch(annotation -> GENERATED_ANNOTATION_DESCRIPTOR.equals(annotation.className().stringValue()));
+    } catch (final IllegalArgumentException ignored) {
+      return false;
+    }
   }
 
   static boolean requiresRestart(final Set<Path> resources) {

@@ -99,7 +99,10 @@ class ClassWatcherTest {
       Thread.sleep(150L);
 
       final var genDir = Files.createDirectories(tempDir.resolve("com/example/gen/web"));
-      Files.write(genDir.resolve("WebRegistrarGenerated.class"), VALID_CLASS_BYTES);
+      Files.write(
+          genDir.resolve("WebRegistrarGenerated.class"),
+          TestClassBytes.generated("com.example.gen.web.WebRegistrarGenerated")
+      );
 
       final long deadline = System.currentTimeMillis() + 5_000L;
       while (attempts.get() < 1 && System.currentTimeMillis() < deadline) {
@@ -110,7 +113,7 @@ class ClassWatcherTest {
 
       // Touch a newer timestamp to trigger a second reload after the Error.
       final var second = genDir.resolve("BeanRegistrarGenerated.class");
-      Files.write(second, VALID_CLASS_BYTES);
+      Files.write(second, TestClassBytes.generated("com.example.gen.web.BeanRegistrarGenerated"));
 
       assertTrue(recovered.await(5, TimeUnit.SECONDS));
       assertEquals(2, attempts.get());

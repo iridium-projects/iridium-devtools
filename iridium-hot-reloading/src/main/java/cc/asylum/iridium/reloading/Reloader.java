@@ -36,6 +36,10 @@ public final class Reloader {
     RESTART_REQUIRED
   }
 
+  private record PreparedBatch(List<ClassDefinition> definitions, boolean hasGeneratedClass) {
+    private static final PreparedBatch EMPTY = new PreparedBatch(List.of(), false);
+  }
+
   private final Instrumentation instrumentation;
   private final List<Path> watchRoots;
   private final ClassLoader classLoader;
@@ -112,24 +116,26 @@ public final class Reloader {
       return Outcome.DEFERRED;
     }
 
-    final boolean needsRebind = ChangeClassifier.hasServiceDescriptor(changedResources)
-        || changedClasses.keySet().stream().anyMatch(ChangeClassifier::isGeneratedClass);
-
-    final Optional<List<ClassDefinition>> definitions = this.collectDefinitions(changedClasses);
-    if (definitions.isEmpty()) {
+    final Optional<PreparedBatch> prepared = this.prepareBatch(changedClasses);
+    if (prepared.isEmpty()) {
       return Outcome.DEFERRED;
     }
 
-    return this.apply(definitions.get(), needsRebind);
+    final PreparedBatch batch = prepared.get();
+    final boolean needsRebind = batch.hasGeneratedClass()
+        || ChangeClassifier.hasServiceDescriptor(changedResources);
+
+    return this.apply(batch.definitions(), needsRebind);
   }
 
-  private Optional<List<ClassDefinition>> collectDefinitions(final Map<String, Path> changedClasses) {
+  private Optional<PreparedBatch> prepareBatch(final Map<String, Path> changedClasses) {
     if (changedClasses.isEmpty()) {
-      return Optional.of(List.of());
+      return Optional.of(PreparedBatch.EMPTY);
     }
 
     final Map<String, Class<?>> loadedClasses = this.indexLoadedClasses();
     final List<ClassDefinition> definitions = new ArrayList<>();
+    boolean hasGeneratedClass = false;
 
     for (final Map.Entry<String, Path> entry : changedClasses.entrySet()) {
       final String binaryName = entry.getKey();
@@ -152,13 +158,17 @@ public final class Reloader {
         return Optional.empty();
       }
 
+      if (!hasGeneratedClass && ChangeClassifier.isGeneratedClass(bytes)) {
+        hasGeneratedClass = true;
+      }
+
       final Class<?> clazz = loadedClasses.get(binaryName);
       if (clazz != null) {
         definitions.add(new ClassDefinition(clazz, bytes));
       }
     }
 
-    return Optional.of(definitions);
+    return Optional.of(new PreparedBatch(definitions, hasGeneratedClass));
   }
 
   private Outcome apply(final List<ClassDefinition> definitions, final boolean needsRebind) {
