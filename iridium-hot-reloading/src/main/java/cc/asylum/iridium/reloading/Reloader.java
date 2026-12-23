@@ -233,6 +233,8 @@ public final class Reloader {
   }
 
   private static void reloadApplication() {
-    BeanPool.instance().find(Iridium.class).orElseGet(Iridium::new).reload();
+    BeanPool.instance().find(Iridium.class)
+      .orElseGet(Iridium::new)
+      .reload();
   }
 }
