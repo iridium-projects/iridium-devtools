@@ -1,5 +1,6 @@
 package cc.asylum.iridium.graph.diagram.model;
 
+import cc.asylum.iridium.core.util.StringUtils;
 import cc.asylum.iridium.graph.model.BeanDependency;
 import cc.asylum.iridium.graph.model.BeanEdge;
 import cc.asylum.iridium.graph.model.BeanGraph;
@@ -42,9 +43,7 @@ public final class DiagramModel {
   public static Diagram from(final BeanGraph graph) {
     Objects.requireNonNull(graph, "graph must not be null");
 
-    final String project = (graph.project() == null || graph.project().isBlank())
-        ? "iridium"
-        : graph.project();
+    final String project = StringUtils.firstNonBlank(graph.project(), "iridium");
 
     final List<BeanNode> beans = graph.beans() != null ? graph.beans() : List.of();
     final List<BeanEdge> rawEdges = graph.edges() != null ? graph.edges() : List.of();
@@ -80,9 +79,7 @@ public final class DiagramModel {
       final NodeKind kind = NodeKind.fromBeanKind(bean.kind());
       presentKinds.add(kind);
 
-      final String displayTitle = (bean.simpleName() == null || bean.simpleName().isBlank())
-          ? bean.name()
-          : bean.simpleName();
+      final String displayTitle = StringUtils.firstNonBlank(bean.simpleName(), bean.name());
       final String subtitle = buildSubtitle(bean, displayTitle);
 
       final NodeCard card = new NodeCard(
@@ -198,7 +195,7 @@ public final class DiagramModel {
     final List<String> parts = new ArrayList<>(2);
     if (bean.supertypes() != null) {
       final List<String> interfaces = bean.supertypes().stream()
-          .filter(st -> st != null && !st.isBlank() && !"java.lang.Record".equals(st))
+          .filter(st -> !StringUtils.blank(st) && !"java.lang.Record".equals(st))
           .map(DiagramModel::simpleTypeName)
           .distinct()
           .toList();
@@ -255,17 +252,13 @@ public final class DiagramModel {
       return project;
     }
     final String fileName = Path.of(source.trim()).getFileName().toString();
-    final String withoutExt = fileName.substring(0, fileName.length() - ".jar".length());
+    final String withoutExt = StringUtils.stripSuffix(fileName, ".jar");
     final String moduleName = JAR_VERSION_SUFFIX.matcher(withoutExt).replaceFirst("");
     return moduleName.isBlank() ? withoutExt : moduleName;
   }
 
   private static String simpleTypeName(final String fqn) {
-    if (fqn == null || fqn.isBlank()) {
-      return "";
-    }
-    final int lastDot = fqn.lastIndexOf('.');
-    return lastDot >= 0 ? fqn.substring(lastDot + 1) : fqn;
+    return StringUtils.blank(fqn) ? "" : StringUtils.simpleName(fqn);
   }
 
   static String toHex(final Color color) {

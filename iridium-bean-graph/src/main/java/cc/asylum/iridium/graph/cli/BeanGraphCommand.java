@@ -1,5 +1,6 @@
 package cc.asylum.iridium.graph.cli;
 
+import cc.asylum.iridium.core.util.StringUtils;
 import cc.asylum.iridium.graph.build.BeanGraphBuilder;
 import cc.asylum.iridium.graph.diagram.BeanGraphUml;
 import cc.asylum.iridium.graph.diagram.DiagramFormat;
@@ -117,16 +118,17 @@ public final class BeanGraphCommand implements Callable<Integer> {
   }
 
   static List<DiagramFormat> parseFormats(final String option) {
-    if (option == null || option.isBlank()) {
+    final List<String> tokens = StringUtils.split(option, ',');
+    if (tokens.isEmpty()) {
       return List.of();
     }
     final Set<DiagramFormat> result = new LinkedHashSet<>();
-    for (final String token : option.split(",")) {
-      final String trimmed = token.trim().toLowerCase(Locale.ROOT);
-      if (trimmed.isEmpty() || "none".equals(trimmed)) {
+    for (final String token : tokens) {
+      final String normalized = token.toLowerCase(Locale.ROOT);
+      if ("none".equals(normalized)) {
         continue;
       }
-      result.add(DiagramFormat.parse(trimmed));
+      result.add(DiagramFormat.parse(normalized));
     }
     return new ArrayList<>(result);
   }

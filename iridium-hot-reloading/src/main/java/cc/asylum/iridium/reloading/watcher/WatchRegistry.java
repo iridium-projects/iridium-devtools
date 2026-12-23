@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -37,39 +38,47 @@ public final class WatchRegistry {
   }
 
   void registerAvailableRoots() {
-    for (final var root : this.roots) {
-      if (!Files.isDirectory(root)) {
-        this.registeredRoots.remove(root);
-      } else if (this.registeredRoots.contains(root)) {
-        continue;
-      }
-
+    for (final Path root : this.roots) {
       if (Files.isDirectory(root)) {
-        try {
-          this.registerTree(root, root);
-          this.registeredRoots.add(root);
-        } catch (final IOException exception) {
-          log.error("failed to watch {}", root, exception);
-        }
-        continue;
-      }
-
-      final var ancestor = this.nearestExistingAncestor(root);
-      if (ancestor != null && !this.keyRoots.containsValue(ancestor)) {
-        try {
-          final var key = ancestor.register(this.watchService, ENTRY_CREATE);
-          this.keyRoots.put(key, ancestor);
-        } catch (final IOException exception) {
-          log.error("failed to watch ancestor {}", ancestor, exception);
-        }
+        this.ensureRootRegistered(root);
+      } else {
+        this.registeredRoots.remove(root);
+        this.registerMissingRootAncestor(root);
       }
     }
   }
 
+  private void ensureRootRegistered(final Path root) {
+    if (this.registeredRoots.contains(root)) {
+      return;
+    }
+
+    try {
+      this.registerTree(root, root);
+      this.registeredRoots.add(root);
+    } catch (final IOException exception) {
+      log.error("failed to watch {}", root, exception);
+    }
+  }
+
+  private void registerMissingRootAncestor(final Path root) {
+    final Path ancestor = this.nearestExistingAncestor(root);
+    if (ancestor == null || this.keyRoots.containsValue(ancestor)) {
+      return;
+    }
+
+    try {
+      final WatchKey key = ancestor.register(this.watchService, ENTRY_CREATE);
+      this.keyRoots.put(key, ancestor);
+    } catch (final IOException exception) {
+      log.error("failed to watch ancestor {}", ancestor, exception);
+    }
+  }
+
   void registerTree(final Path root, final Path start) throws IOException {
-    try (final var walk = Files.walk(start)) {
-      for (final var directory : walk.filter(Files::isDirectory).toList()) {
-        final var key = directory.register(this.watchService, ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE);
+    try (Stream<Path> walk = Files.walk(start)) {
+      for (final Path directory : walk.filter(Files::isDirectory).toList()) {
+        final WatchKey key = directory.register(this.watchService, ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE);
         this.keyRoots.put(key, root);
       }
     }
@@ -93,7 +102,7 @@ public final class WatchRegistry {
   }
 
   Path owningRoot(final Path file) {
-    for (final var root : this.roots) {
+    for (final Path root : this.roots) {
       if (file.startsWith(root)) {
         return root;
       }

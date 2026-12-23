@@ -7,8 +7,10 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Verifies that compiled class files and {@code META-INF/services} descriptors
@@ -17,6 +19,8 @@ import java.util.Optional;
 final class BuildReadiness {
 
   private static final int MIN_CLASS_FILE_BYTES = 10;
+  private static final byte[] CLASS_MAGIC = {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE};
+  private static final String SERVICES_DIR = "META-INF/services";
 
   private BuildReadiness() {
   }
@@ -37,19 +41,10 @@ final class BuildReadiness {
         return false;
       }
 
-      final byte[] header = new byte[4];
-      try (final InputStream in = Files.newInputStream(file)) {
-        int offset = 0;
-        while (offset < header.length) {
-          final int read = in.read(header, offset, header.length - offset);
-          if (read < 0) {
-            return false;
-          }
-          offset += read;
-        }
+      try (InputStream in = Files.newInputStream(file)) {
+        final byte[] header = in.readNBytes(CLASS_MAGIC.length);
+        return header.length == CLASS_MAGIC.length && hasClassMagic(header);
       }
-
-      return hasClassMagic(header);
     } catch (final IOException ignored) {
       return false;
     }
@@ -57,12 +52,12 @@ final class BuildReadiness {
 
   static Optional<String> checkServices(final List<Path> watchRoots, final ClassLoader classLoader) {
     for (final Path root : watchRoots) {
-      final Path servicesDir = root.resolve("META-INF/services");
+      final Path servicesDir = root.resolve(SERVICES_DIR);
       if (!Files.isDirectory(servicesDir)) {
         continue;
       }
 
-      try (final var stream = Files.list(servicesDir)) {
+      try (Stream<Path> stream = Files.list(servicesDir)) {
         for (final Path serviceFile : stream.filter(Files::isRegularFile).toList()) {
           final Optional<String> issue = checkServiceFile(serviceFile, watchRoots, classLoader);
           if (issue.isPresent()) {
@@ -154,9 +149,6 @@ final class BuildReadiness {
   }
 
   private static boolean hasClassMagic(final byte[] bytes) {
-    return (bytes[0] & 0xFF) == 0xCA
-        && (bytes[1] & 0xFF) == 0xFE
-        && (bytes[2] & 0xFF) == 0xBA
-        && (bytes[3] & 0xFF) == 0xBE;
+    return Arrays.equals(bytes, 0, CLASS_MAGIC.length, CLASS_MAGIC, 0, CLASS_MAGIC.length);
   }
 }

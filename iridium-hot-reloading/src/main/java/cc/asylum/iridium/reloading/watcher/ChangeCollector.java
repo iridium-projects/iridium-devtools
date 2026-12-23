@@ -5,13 +5,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
-import cc.asylum.iridium.core.util.Names;
+import cc.asylum.iridium.core.util.NameUtils;
 import lombok.extern.slf4j.Slf4j;
 
 import static java.nio.file.StandardWatchEventKinds.ENTRY_CREATE;
@@ -24,7 +25,9 @@ import static java.nio.file.StandardWatchEventKinds.ENTRY_DELETE;
 @Slf4j
 public final class ChangeCollector {
 
-  private final Map<Path, Long> seen = new ConcurrentHashMap<>();
+  private static final String CLASS_EXTENSION = ".class";
+
+  private final Map<Path, Long> seen = new HashMap<>();
   private final Map<String, Path> changedClasses = new LinkedHashMap<>();
   private final Set<Path> changedResources = new LinkedHashSet<>();
 
@@ -34,36 +37,9 @@ public final class ChangeCollector {
       return;
     }
 
-    final var directory = (Path) key.watchable();
-
+    final Path directory = (Path) key.watchable();
     for (final WatchEvent<?> event : key.pollEvents()) {
-      final var context = event.context();
-      if (!(context instanceof Path relativePath)) {
-        continue;
-      }
-
-      final var file = directory.resolve(relativePath);
-      final var matchedRoot = registry.owningRoot(file);
-      if (matchedRoot == null) {
-        continue;
-      }
-
-      if (Files.isDirectory(file) && event.kind() == ENTRY_CREATE) {
-        try {
-          registry.registerTree(matchedRoot, file);
-          this.scanDirectory(matchedRoot, file);
-        } catch (final IOException exception) {
-          log.error("failed to watch {}", file, exception);
-        }
-        continue;
-      }
-
-      if (event.kind() == ENTRY_DELETE) {
-        this.seen.remove(file);
-        continue;
-      }
-
-      this.recordIfChanged(matchedRoot, file);
+      this.handleEvent(directory, event, registry);
     }
 
     registry.resetOrRemove(key);
@@ -81,22 +57,21 @@ public final class ChangeCollector {
       return;
     }
 
-    final var previous = this.seen.put(file, modified);
+    final Long previous = this.seen.put(file, modified);
     if (previous != null && previous == modified) {
       return;
     }
 
-    final var relative = root.relativize(file);
-    if (file.toString().endsWith(".class")) {
-      final var binaryName = Names.binary(relative.toString());
-      this.changedClasses.put(binaryName, file);
+    final Path relative = root.relativize(file);
+    if (isClassFile(file)) {
+      this.changedClasses.put(NameUtils.binary(relative.toString()), file);
     } else {
       this.changedResources.add(relative);
     }
   }
 
   public ChangeBatch drain() {
-    final var batch = new ChangeBatch(
+    final ChangeBatch batch = new ChangeBatch(
         Map.copyOf(this.changedClasses),
         Set.copyOf(this.changedResources)
     );
@@ -105,11 +80,56 @@ public final class ChangeCollector {
     return batch;
   }
 
+  private void handleEvent(
+      final Path directory,
+      final WatchEvent<?> event,
+      final WatchRegistry registry
+  ) {
+    if (!(event.context() instanceof Path relativePath)) {
+      return;
+    }
+
+    final Path file = directory.resolve(relativePath);
+    final Path matchedRoot = registry.owningRoot(file);
+    if (matchedRoot == null) {
+      return;
+    }
+
+    if (Files.isDirectory(file) && event.kind() == ENTRY_CREATE) {
+      this.handleCreatedDirectory(matchedRoot, file, registry);
+      return;
+    }
+
+    if (event.kind() == ENTRY_DELETE) {
+      this.seen.remove(file);
+      return;
+    }
+
+    this.recordIfChanged(matchedRoot, file);
+  }
+
+  private void handleCreatedDirectory(
+      final Path root,
+      final Path directory,
+      final WatchRegistry registry
+  ) {
+    try {
+      registry.registerTree(root, directory);
+      this.scanDirectory(root, directory);
+    } catch (final IOException exception) {
+      log.error("failed to watch {}", directory, exception);
+    }
+  }
+
   private void scanDirectory(final Path root, final Path directory) throws IOException {
-    try (final var walk = Files.walk(directory)) {
-      for (final var file : walk.filter(Files::isRegularFile).toList()) {
+    try (Stream<Path> walk = Files.walk(directory)) {
+      for (final Path file : walk.filter(Files::isRegularFile).toList()) {
         this.recordIfChanged(root, file);
       }
     }
+  }
+
+  private static boolean isClassFile(final Path file) {
+    return file.toString().endsWith(CLASS_EXTENSION);
   }
 }

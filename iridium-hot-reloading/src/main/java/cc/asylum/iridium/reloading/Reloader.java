@@ -15,7 +15,7 @@ import java.util.Set;
 
 import cc.asylum.iridium.Iridium;
 import cc.asylum.iridium.core.bean.BeanPool;
-import cc.asylum.iridium.core.util.Strings;
+import cc.asylum.iridium.core.util.ClassLoaderUtils;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -33,15 +33,8 @@ public final class Reloader {
     NO_OP,
     RELOADED,
     DEFERRED,
-    RESTART_REQUIRED,
-    FAILED
+    RESTART_REQUIRED
   }
-
-  private static final Set<String> CONFIG_FILES = Set.of(
-      "application.yml",
-      "application.yaml",
-      "application.properties"
-  );
 
   private final Instrumentation instrumentation;
   private final List<Path> watchRoots;
@@ -50,11 +43,11 @@ public final class Reloader {
   private final Runnable rebindAction;
 
   public Reloader(final Instrumentation instrumentation) {
-    this(instrumentation, List.of(), defaultClassLoader(), () -> {}, Reloader::reloadApplication);
+    this(instrumentation, List.of(), ClassLoaderUtils.current(), () -> {}, Reloader::reloadApplication);
   }
 
   public Reloader(final Instrumentation instrumentation, final Runnable onRestartRequired) {
-    this(instrumentation, List.of(), defaultClassLoader(), onRestartRequired, Reloader::reloadApplication);
+    this(instrumentation, List.of(), ClassLoaderUtils.current(), onRestartRequired, Reloader::reloadApplication);
   }
 
   public Reloader(
@@ -62,7 +55,7 @@ public final class Reloader {
       final List<Path> watchRoots,
       final Runnable onRestartRequired
   ) {
-    this(instrumentation, watchRoots, defaultClassLoader(), onRestartRequired, Reloader::reloadApplication);
+    this(instrumentation, watchRoots, ClassLoaderUtils.current(), onRestartRequired, Reloader::reloadApplication);
   }
 
   Reloader(
@@ -70,7 +63,7 @@ public final class Reloader {
       final Runnable onRestartRequired,
       final Runnable rebindAction
   ) {
-    this(instrumentation, List.of(), defaultClassLoader(), onRestartRequired, rebindAction);
+    this(instrumentation, List.of(), ClassLoaderUtils.current(), onRestartRequired, rebindAction);
   }
 
   Reloader(
@@ -109,10 +102,8 @@ public final class Reloader {
       final Map<String, Path> changedClasses,
       final Set<Path> changedResources
   ) {
-    if (hasConfigChange(changedResources)) {
-      log.info("configuration resource changed; restart required");
-      this.onRestartRequired.run();
-      return Outcome.RESTART_REQUIRED;
+    if (ChangeClassifier.requiresRestart(changedResources)) {
+      return this.requestRestart("resource changed; restart required");
     }
 
     final Optional<String> serviceIssue = BuildReadiness.checkServices(this.watchRoots, this.classLoader);
@@ -121,17 +112,28 @@ public final class Reloader {
       return Outcome.DEFERRED;
     }
 
-    final List<ClassDefinition> definitions = new ArrayList<>();
+    final boolean needsRebind = ChangeClassifier.hasServiceDescriptor(changedResources)
+        || changedClasses.keySet().stream().anyMatch(ChangeClassifier::isGeneratedClass);
+
+    final Optional<List<ClassDefinition>> definitions = this.collectDefinitions(changedClasses);
+    if (definitions.isEmpty()) {
+      return Outcome.DEFERRED;
+    }
+
+    return this.apply(definitions.get(), needsRebind);
+  }
+
+  private Optional<List<ClassDefinition>> collectDefinitions(final Map<String, Path> changedClasses) {
+    if (changedClasses.isEmpty()) {
+      return Optional.of(List.of());
+    }
+
     final Map<String, Class<?>> loadedClasses = this.indexLoadedClasses();
-    boolean needsRebind = hasServiceDescriptorChange(changedResources);
+    final List<ClassDefinition> definitions = new ArrayList<>();
 
-    for (final var entry : changedClasses.entrySet()) {
-      final var binaryName = entry.getKey();
-      final var classFile = entry.getValue();
-
-      if (generated(binaryName)) {
-        needsRebind = true;
-      }
+    for (final Map.Entry<String, Path> entry : changedClasses.entrySet()) {
+      final String binaryName = entry.getKey();
+      final Path classFile = entry.getValue();
 
       if (!Files.isRegularFile(classFile)) {
         continue;
@@ -142,12 +144,12 @@ public final class Reloader {
         bytes = Files.readAllBytes(classFile);
       } catch (final IOException exception) {
         log.debug("deferring hot reload: failed to read {}", classFile.getFileName(), exception);
-        return Outcome.DEFERRED;
+        return Optional.empty();
       }
 
       if (!BuildReadiness.isValidClassBytes(bytes)) {
         log.debug("deferring hot reload: incomplete class file {}", classFile.getFileName());
-        return Outcome.DEFERRED;
+        return Optional.empty();
       }
 
       final Class<?> clazz = loadedClasses.get(binaryName);
@@ -156,6 +158,10 @@ public final class Reloader {
       }
     }
 
+    return Optional.of(definitions);
+  }
+
+  private Outcome apply(final List<ClassDefinition> definitions, final boolean needsRebind) {
     if (definitions.isEmpty() && !needsRebind) {
       return Outcome.NO_OP;
     }
@@ -206,22 +212,19 @@ public final class Reloader {
       }
       return Outcome.RELOADED;
     } catch (final UnsupportedOperationException | UnmodifiableClassException exception) {
-      log.warn("cannot hot-redefine {} class(es): {}", definitions.size(), exception.getMessage());
-      this.onRestartRequired.run();
-      return Outcome.RESTART_REQUIRED;
+      return this.requestRestart(
+          "cannot hot-redefine " + definitions.size() + " class(es): " + exception.getMessage()
+      );
     } catch (final ClassFormatError | ClassNotFoundException exception) {
       log.debug("deferring hot reload after transient redefinition error: {}", exception.getMessage());
       return Outcome.DEFERRED;
     }
   }
 
-  private static ClassLoader defaultClassLoader() {
-    final ClassLoader context = Thread.currentThread().getContextClassLoader();
-    return context != null ? context : ClassLoader.getSystemClassLoader();
-  }
-
-  private static void reloadApplication() {
-    BeanPool.instance().find(Iridium.class).orElseGet(Iridium::new).reload();
+  private Outcome requestRestart(final String message) {
+    log.info(message);
+    this.onRestartRequired.run();
+    return Outcome.RESTART_REQUIRED;
   }
 
   private void rebind() {
@@ -229,25 +232,7 @@ public final class Reloader {
     log.info("rebound generated wiring");
   }
 
-  static boolean generated(final String binaryName) {
-    final var simpleName = Strings.simpleName(binaryName);
-
-    return simpleName.endsWith("RegistrarGenerated")
-        || simpleName.contains("RegistrarGenerated$")
-        || simpleName.endsWith("Validator");
-  }
-
-  static boolean hasConfigChange(final Set<Path> resources) {
-    return resources.stream().anyMatch(path -> {
-      final var fileName = path.getFileName();
-      return fileName != null && CONFIG_FILES.contains(fileName.toString());
-    });
-  }
-
-  static boolean hasServiceDescriptorChange(final Set<Path> resources) {
-    return resources.stream().anyMatch(path -> {
-      final var normalized = path.toString().replace('\\', '/');
-      return normalized.startsWith("META-INF/services/") || normalized.contains("/META-INF/services/");
-    });
+  private static void reloadApplication() {
+    BeanPool.instance().find(Iridium.class).orElseGet(Iridium::new).reload();
   }
 }

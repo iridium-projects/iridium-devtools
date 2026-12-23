@@ -1,5 +1,8 @@
 package cc.asylum.iridium.graph.build;
 
+import cc.asylum.iridium.core.util.ClassLoaderUtils;
+import cc.asylum.iridium.core.util.PathUtils;
+import cc.asylum.iridium.core.util.StringUtils;
 import cc.asylum.iridium.graph.metadata.BeanDependencyDescriptor;
 import cc.asylum.iridium.graph.metadata.BeanDescriptor;
 import cc.asylum.iridium.graph.metadata.BeanGraphMetadataListener;
@@ -50,8 +53,7 @@ public final class BeanGraphBuilder {
    * @return the resolved bean graph
    */
   public static BeanGraph build(final String projectName) {
-    final ClassLoader loader = Thread.currentThread().getContextClassLoader();
-    return build(projectName, loader != null ? loader : BeanGraphBuilder.class.getClassLoader());
+    return build(projectName, ClassLoaderUtils.current(BeanGraphBuilder.class));
   }
 
   /**
@@ -182,8 +184,8 @@ public final class BeanGraphBuilder {
       nodes.add(new BeanNode(
           bean.name(),
           bean.type(),
-          simpleName(bean.type()),
-          packageName(bean.type()),
+          StringUtils.simpleName(bean.type()),
+          StringUtils.packageName(bean.type()),
           bean.kind(),
           discovered.registrar(),
           discovered.source(),
@@ -342,7 +344,7 @@ public final class BeanGraphBuilder {
       if ("file".equals(resourceUrl.getProtocol())) {
         final Path file = Path.of(resourceUrl.toURI());
         final String suffix = BeanGraphMetadataListener.RESOURCE_PATH;
-        final String normalized = file.toString().replace('\\', '/');
+        final String normalized = PathUtils.toUnixPath(file);
         if (normalized.endsWith("/" + suffix)) {
           return normalized.substring(0, normalized.length() - suffix.length() - 1);
         }
@@ -352,15 +354,5 @@ public final class BeanGraphBuilder {
       // Fall through to raw URL string
     }
     return raw;
-  }
-
-  private static String simpleName(final String fqcn) {
-    final int dot = fqcn.lastIndexOf('.');
-    return dot < 0 ? fqcn : fqcn.substring(dot + 1);
-  }
-
-  private static String packageName(final String fqcn) {
-    final int dot = fqcn.lastIndexOf('.');
-    return dot < 0 ? "" : fqcn.substring(0, dot);
   }
 }

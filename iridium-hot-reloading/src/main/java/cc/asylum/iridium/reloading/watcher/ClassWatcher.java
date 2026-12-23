@@ -3,6 +3,7 @@ package cc.asylum.iridium.reloading.watcher;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -44,17 +45,11 @@ public final class ClassWatcher implements Runnable {
   }
 
   ClassWatcher(
-    final List<Path> roots,
-    final Reloader reloader,
-    final long debounceMillis) {
-    this(roots, reloader, debounceMillis, debounceMillis);
-  }
-
-  ClassWatcher(
-    final List<Path> roots,
-    final Reloader reloader,
-    final long debounceMillis,
-    final long deferredRetryMillis) {
+      final List<Path> roots,
+      final Reloader reloader,
+      final long debounceMillis,
+      final long deferredRetryMillis
+  ) {
     this.roots = List.copyOf(roots);
     this.reloader = reloader;
     this.debounceMillis = debounceMillis;
@@ -80,13 +75,7 @@ public final class ClassWatcher implements Runnable {
       } catch (final VirtualMachineError error) {
         throw error;
       } catch (final Throwable failure) {
-        this.consecutiveFailures++;
-        log.error(
-          "class watcher failed ({}/{})",
-          this.consecutiveFailures,
-          MAX_CONSECUTIVE_FAILURES,
-          failure
-        );
+        this.recordFailure("class watcher failed", failure);
       }
     }
 
@@ -96,8 +85,8 @@ public final class ClassWatcher implements Runnable {
   }
 
   private boolean watchOnce() throws IOException, InterruptedException {
-    try (final var watchService = FileSystems.getDefault().newWatchService()) {
-      final var registry = new WatchRegistry(this.roots, watchService);
+    try (WatchService watchService = FileSystems.getDefault().newWatchService()) {
+      final WatchRegistry registry = new WatchRegistry(this.roots, watchService);
       registry.registerAvailableRoots();
 
       if (!registry.hasKeys()) {
@@ -107,30 +96,11 @@ public final class ClassWatcher implements Runnable {
 
       boolean processedEvent = false;
       while (!Thread.currentThread().isInterrupted()
-        && this.consecutiveFailures < MAX_CONSECUTIVE_FAILURES
-        && registry.hasKeys()) {
+          && this.consecutiveFailures < MAX_CONSECUTIVE_FAILURES
+          && registry.hasKeys()) {
         registry.registerAvailableRoots();
-
-        final long pollMillis = !this.pending.isEmpty() && !this.deferredWarned
-          ? this.deferredRetryMillis
-          : POLL_TIMEOUT_MILLIS;
-
-        final var firstKey = watchService.poll(pollMillis, TimeUnit.MILLISECONDS);
-        if (firstKey != null) {
+        if (this.pollCycle(watchService, registry)) {
           processedEvent = true;
-          this.collector.collect(firstKey, registry);
-          this.debounce(watchService, registry);
-
-          final var batch = this.collector.drain();
-          if (!batch.isEmpty()) {
-            this.pending = this.pending.merge(batch);
-            this.deferredRetries = 0;
-            this.deferredWarned = false;
-          }
-        }
-
-        if (!this.pending.isEmpty() && (firstKey != null || !this.deferredWarned)) {
-          this.attemptReload();
         }
       }
 
@@ -138,49 +108,93 @@ public final class ClassWatcher implements Runnable {
     }
   }
 
+  private boolean pollCycle(
+      final WatchService watchService,
+      final WatchRegistry registry
+  ) throws InterruptedException {
+    final WatchKey firstKey = watchService.poll(this.pollTimeoutMillis(), TimeUnit.MILLISECONDS);
+    final boolean receivedEvents = firstKey != null;
+
+    if (receivedEvents) {
+      this.collector.collect(firstKey, registry);
+      this.debounce(watchService, registry);
+      this.enqueue(this.collector.drain());
+    }
+
+    if (this.shouldAttemptReload(receivedEvents)) {
+      this.attemptReload();
+    }
+
+    return receivedEvents;
+  }
+
+  private long pollTimeoutMillis() {
+    return !this.pending.isEmpty() && !this.deferredWarned
+        ? this.deferredRetryMillis
+        : POLL_TIMEOUT_MILLIS;
+  }
+
+  private boolean shouldAttemptReload(final boolean receivedEvents) {
+    return !this.pending.isEmpty() && (receivedEvents || !this.deferredWarned);
+  }
+
+  private void enqueue(final ChangeBatch batch) {
+    if (batch.isEmpty()) {
+      return;
+    }
+    this.pending = this.pending.merge(batch);
+    this.deferredRetries = 0;
+    this.deferredWarned = false;
+  }
+
+  private void clearPending() {
+    this.pending = ChangeBatch.EMPTY;
+    this.deferredRetries = 0;
+    this.deferredWarned = false;
+  }
+
+  private void recordDeferred() {
+    this.deferredRetries++;
+    if (this.deferredRetries >= MAX_DEFERRED_RETRIES && !this.deferredWarned) {
+      log.warn("build output remains incomplete after waiting; keeping current state until next build");
+      this.deferredWarned = true;
+    }
+  }
+
+  private void recordFailure(final String context, final Throwable failure) {
+    this.consecutiveFailures++;
+    log.error("{} ({}/{})", context, this.consecutiveFailures, MAX_CONSECUTIVE_FAILURES, failure);
+  }
+
   private void attemptReload() {
     try {
-      final var outcome = this.reloader.reloadBatch(this.pending.classes(), this.pending.resources());
+      final Reloader.Outcome outcome = this.reloader.reloadBatch(this.pending.classes(), this.pending.resources());
       if (outcome == Reloader.Outcome.DEFERRED) {
-        this.deferredRetries++;
-        if (this.deferredRetries >= MAX_DEFERRED_RETRIES && !this.deferredWarned) {
-          log.warn("build output remains incomplete after waiting; keeping current state until next build");
-          this.deferredWarned = true;
-        }
+        this.recordDeferred();
         return;
       }
 
-      this.pending = ChangeBatch.EMPTY;
-      this.deferredRetries = 0;
-      this.deferredWarned = false;
+      this.clearPending();
       this.consecutiveFailures = 0;
     } catch (final VirtualMachineError error) {
       throw error;
     } catch (final Throwable failure) {
-      this.pending = ChangeBatch.EMPTY;
-      this.deferredRetries = 0;
-      this.deferredWarned = false;
-      this.consecutiveFailures++;
-      log.error(
-        "hot reload failed ({}/{})",
-        this.consecutiveFailures,
-        MAX_CONSECUTIVE_FAILURES,
-        failure
-      );
+      this.clearPending();
+      this.recordFailure("hot reload failed", failure);
     }
   }
 
   private void debounce(
-    final WatchService watchService,
-    final WatchRegistry registry
+      final WatchService watchService,
+      final WatchRegistry registry
   ) throws InterruptedException {
     final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MAX_DEBOUNCE_WINDOW_MILLIS);
     int polls = 0;
 
     while (!Thread.currentThread().isInterrupted()
-      && polls < MAX_DEBOUNCE_POLLS
-      && System.nanoTime() < deadlineNanos) {
-      final var nextKey = watchService.poll(this.debounceMillis, TimeUnit.MILLISECONDS);
+        && polls < MAX_DEBOUNCE_POLLS
+        && System.nanoTime() < deadlineNanos) {
+      final WatchKey nextKey = watchService.poll(this.debounceMillis, TimeUnit.MILLISECONDS);
       if (nextKey == null) {
         break;
       }

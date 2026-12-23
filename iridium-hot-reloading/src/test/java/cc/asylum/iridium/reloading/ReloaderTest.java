@@ -108,6 +108,90 @@ class ReloaderTest {
   }
 
   @Test
+  void triggersRestartWhenAnyNonConfigResourceChanges() throws Exception {
+    final var resources = List.of(
+        Path.of("templates/index.html"),
+        Path.of("log4j2.xml"),
+        Path.of("META-INF/persistence.xml")
+    );
+
+    for (final var resource : resources) {
+      final var instrumentation = mock(Instrumentation.class);
+      final var restarts = new AtomicInteger();
+      final var rebinds = new AtomicInteger();
+      final var reloader = new Reloader(instrumentation, restarts::incrementAndGet, rebinds::incrementAndGet);
+
+      final var outcome = reloader.reloadBatch(Map.of(), Set.of(resource));
+
+      assertEquals(Reloader.Outcome.RESTART_REQUIRED, outcome);
+      verify(instrumentation, never()).redefineClasses(any(ClassDefinition[].class));
+      assertEquals(1, restarts.get());
+      assertEquals(0, rebinds.get());
+    }
+  }
+
+  @Test
+  void ignoresBuildMetadataResourcesAloneAndStillReloadsClasses(@TempDir final Path tempDir) throws Exception {
+    final var metadata = Set.of(
+        Path.of("META-INF/iridium/bean-graph.json"),
+        Path.of("META-INF/gradle/incremental.annotation.processors")
+    );
+
+    final var noOpInstrumentation = mock(Instrumentation.class);
+    final var noOpRestarts = new AtomicInteger();
+    final var noOpRebinds = new AtomicInteger();
+    final var noOpReloader = new Reloader(
+        noOpInstrumentation,
+        noOpRestarts::incrementAndGet,
+        noOpRebinds::incrementAndGet
+    );
+
+    assertEquals(Reloader.Outcome.NO_OP, noOpReloader.reloadBatch(Map.of(), metadata));
+    verify(noOpInstrumentation, never()).redefineClasses(any(ClassDefinition[].class));
+    assertEquals(0, noOpRestarts.get());
+    assertEquals(0, noOpRebinds.get());
+
+    final var reloadInstrumentation = mock(Instrumentation.class);
+    when(reloadInstrumentation.getAllLoadedClasses()).thenReturn(new Class<?>[] {String.class});
+    final var reloadRestarts = new AtomicInteger();
+    final var reloadRebinds = new AtomicInteger();
+    final var reloadReloader = new Reloader(
+        reloadInstrumentation,
+        reloadRestarts::incrementAndGet,
+        reloadRebinds::incrementAndGet
+    );
+
+    final var file = Files.write(tempDir.resolve("String.class"), VALID_CLASS_BYTES);
+    final var outcome = reloadReloader.reloadBatch(Map.of(String.class.getName(), file), metadata);
+
+    assertEquals(Reloader.Outcome.RELOADED, outcome);
+    verify(reloadInstrumentation, times(1)).redefineClasses(any(ClassDefinition[].class));
+    assertEquals(0, reloadRestarts.get());
+    assertEquals(0, reloadRebinds.get());
+  }
+
+  @Test
+  void triggersRestartWhenServiceDescriptorAndRegularResourceChangeTogether() throws Exception {
+    final var instrumentation = mock(Instrumentation.class);
+    final var restarts = new AtomicInteger();
+    final var rebinds = new AtomicInteger();
+    final var reloader = new Reloader(instrumentation, restarts::incrementAndGet, rebinds::incrementAndGet);
+
+    final var outcome = reloader.reloadBatch(
+        Map.of(),
+        Set.of(
+            Path.of("META-INF/services/cc.asylum.iridium.web.webserver.WebRegistrar"),
+            Path.of("static/app.js")
+        )
+    );
+
+    assertEquals(Reloader.Outcome.RESTART_REQUIRED, outcome);
+    verify(instrumentation, never()).redefineClasses(any(ClassDefinition[].class));
+    assertEquals(1, restarts.get());
+    assertEquals(0, rebinds.get());
+  }
+
+  @Test
   void skipsUnloadedClassesAndStillRebindsForGeneratedTypes(@TempDir final Path tempDir) throws Exception {
     final var instrumentation = mock(Instrumentation.class);
     when(instrumentation.getAllLoadedClasses()).thenReturn(new Class<?>[0]);
