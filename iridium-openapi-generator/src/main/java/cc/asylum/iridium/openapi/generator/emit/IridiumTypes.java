@@ -9,6 +9,8 @@ import java.util.Map;
  */
 final class IridiumTypes {
 
+  static final TypeRef GENERATED = TypeRef.of("cc.asylum.iridium.codegen.Generated");
+
   static final TypeRef REST_CONTROLLER = TypeRef.of("cc.asylum.iridium.web.controller.RestController");
   static final TypeRef BLOCKING = TypeRef.of("cc.asylum.iridium.web.controller.Blocking");
   static final TypeRef PRODUCES = TypeRef.of("cc.asylum.iridium.web.controller.Produces");

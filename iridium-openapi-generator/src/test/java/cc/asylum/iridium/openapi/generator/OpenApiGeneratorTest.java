@@ -182,6 +182,7 @@ final class OpenApiGeneratorTest {
     assertEquals(5, result.models());
 
     final String apiCode = read(outDir, "com/example/gen/api/ItemsApi.java");
+    assertGeneratedAnnotation(apiCode);
     assertTrue(apiCode.contains("@OpenApiTag("));
     assertTrue(apiCode.contains("@RestController(\"/api/items\")"));
     assertTrue(apiCode.contains("@OpenApi("));
@@ -203,13 +204,16 @@ final class OpenApiGeneratorTest {
     assertTrue(apiCode.contains("Response<Void> deleteItem("));
 
     final String itemListCode = read(outDir, "com/example/gen/model/ItemList.java");
+    assertGeneratedAnnotation(itemListCode);
     assertTrue(itemListCode.contains("Serializable.Format.JSON"));
     assertTrue(itemListCode.contains("Serializable.Format.XML"));
 
     final String itemCode = read(outDir, "com/example/gen/model/Item.java");
+    assertGeneratedAnnotation(itemCode);
     assertTrue(itemCode.contains("Serializable.Format.XML"));
 
     final String createCode = read(outDir, "com/example/gen/model/CreateItem.java");
+    assertGeneratedAnnotation(createCode);
     assertTrue(createCode.contains("@EscapeHtml"));
     assertTrue(createCode.contains("@NotBlank"));
     assertTrue(createCode.contains("@Size("));
@@ -217,9 +221,11 @@ final class OpenApiGeneratorTest {
     assertTrue(createCode.contains("@Pattern("));
 
     final String errorCode = read(outDir, "com/example/gen/model/ApiError.java");
+    assertGeneratedAnnotation(errorCode);
     assertFalse(errorCode.contains("Format.XML"));
 
     final String statusCode = read(outDir, "com/example/gen/model/ItemStatus.java");
+    assertGeneratedAnnotation(statusCode);
     assertTrue(statusCode.contains("enum ItemStatus"));
     assertTrue(statusCode.contains("OPEN"));
     assertTrue(statusCode.contains("CLOSED"));
@@ -239,11 +245,13 @@ final class OpenApiGeneratorTest {
     assertEquals(0, result.models());
 
     final String serverCode = read(outDir, "com/example/both/api/DefaultService.java");
+    assertGeneratedAnnotation(serverCode);
     assertTrue(serverCode.contains("@Blocking"));
     assertFalse(serverCode.contains("@OpenApi("));
     assertFalse(serverCode.contains("@Valid"));
 
     final String clientCode = read(outDir, "com/example/both/api/DefaultServiceClient.java");
+    assertGeneratedAnnotation(clientCode);
     assertTrue(clientCode.contains("@HttpClient("));
     assertTrue(clientCode.contains("https://api.example.com"));
     assertTrue(clientCode.contains("@RequestMapping("));
@@ -267,6 +275,13 @@ final class OpenApiGeneratorTest {
     final Path file = tempDir.resolve("sample-api.yaml");
     Files.writeString(file, SAMPLE_SPEC, StandardCharsets.UTF_8);
     return file;
+  }
+
+  private static void assertGeneratedAnnotation(final String source) {
+    assertTrue(source.contains("import cc.asylum.iridium.codegen.Generated;"));
+    assertTrue(source.contains("@Generated("));
+    assertTrue(source.contains("author = \"iridium-openapi-generator\""));
+    assertTrue(source.contains("date = \""));
   }
 
   private static String read(final Path root, final String relative) throws IOException {

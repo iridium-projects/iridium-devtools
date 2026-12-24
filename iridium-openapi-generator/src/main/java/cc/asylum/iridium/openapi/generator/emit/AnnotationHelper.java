@@ -4,6 +4,7 @@ import cc.asylum.forgery.model.AnnotationUse;
 import cc.asylum.forgery.model.TypeRef;
 import cc.asylum.forgery.type.AnnotationUseBuilder;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -12,7 +13,21 @@ import java.util.function.Consumer;
  */
 final class AnnotationHelper {
 
+  private static final String GENERATED_AUTHOR = "iridium-openapi-generator";
+
   private AnnotationHelper() {
+  }
+
+  static AnnotationUse generated() {
+    return AnnotationHelper.build(
+      IridiumTypes.GENERATED,
+      builder -> {
+        final var timestamp = Instant.now();
+
+        builder.member("author", GENERATED_AUTHOR);
+        builder.member("date", timestamp.toString());
+      }
+    );
   }
 
   static AnnotationUse build(

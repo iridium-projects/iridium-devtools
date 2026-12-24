@@ -42,6 +42,8 @@ final class ServerApiEmitter {
       iface.javadoc(api.tagDescription());
     }
 
+    iface.annotation(AnnotationHelper.generated());
+
     if (config.openApiAnnotations()) {
       iface.annotation(OpenApiAnnotationEmitter.tagAnnotation(api));
     }

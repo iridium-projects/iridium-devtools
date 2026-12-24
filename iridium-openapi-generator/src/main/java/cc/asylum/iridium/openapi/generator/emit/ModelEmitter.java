@@ -40,6 +40,7 @@ final class ModelEmitter {
         record.javadoc(model.description());
       }
 
+      record.annotation(AnnotationHelper.generated());
       record.annotation(serializableAnnotation(model.supportsXml()));
       addFields(record, model.fields(), config.validation());
     }));
@@ -52,6 +53,7 @@ final class ModelEmitter {
         enumBuilder.javadoc(model.description());
       }
 
+      enumBuilder.annotation(AnnotationHelper.generated());
       for (final String value : model.values()) {
         enumBuilder.constant(JavaIdentifiers.toEnumConstant(value));
       }

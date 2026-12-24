@@ -27,6 +27,7 @@ final class ClientApiEmitter {
 
     return Forgery.file(config.apiPackage(), file -> file.interface_(clientName, iface -> {
       iface.public_();
+      iface.annotation(AnnotationHelper.generated());
       iface.annotation(httpClientAnnotation(api.tagName(), serverUrl));
 
       for (final ApiOperationModel operation : api.operations()) {
