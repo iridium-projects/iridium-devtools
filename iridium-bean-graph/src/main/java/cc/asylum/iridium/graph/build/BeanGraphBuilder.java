@@ -1,7 +1,7 @@
 package cc.asylum.iridium.graph.build;
 
 import cc.asylum.iridium.core.util.ClassLoaderUtils;
-import cc.asylum.iridium.core.util.PathUtils;
+import cc.asylum.iridium.core.util.ResourceUtils;
 import cc.asylum.iridium.core.util.StringUtils;
 import cc.asylum.iridium.graph.metadata.BeanDependencyDescriptor;
 import cc.asylum.iridium.graph.metadata.BeanDescriptor;
@@ -23,10 +23,8 @@ import cc.asylum.iridium.serialization.Serializers;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Enumeration;
@@ -75,7 +73,7 @@ public final class BeanGraphBuilder {
           final ModuleBeanMetadata metadata = Serializers.json()
               .deserialize(json, ModuleBeanMetadata.class)
               .unwrap();
-          modules.add(new ModuleBeanSource(metadata, resolveSource(url)));
+          modules.add(new ModuleBeanSource(metadata, ResourceUtils.resolveSource(url, BeanGraphMetadataListener.RESOURCE_PATH)));
         }
       }
     } catch (final IOException exception) {
@@ -330,29 +328,5 @@ public final class BeanGraphBuilder {
       sb.append(ring.get((minIndex + i) % ring.size()));
     }
     return sb.toString();
-  }
-
-  private static String resolveSource(final URL resourceUrl) {
-    final String raw = resourceUrl.toString();
-    try {
-      if ("jar".equals(resourceUrl.getProtocol())) {
-        final int bang = raw.indexOf("!/");
-        final String jarPart = bang > 4 ? raw.substring(4, bang) : raw;
-        final Path path = Path.of(URI.create(jarPart));
-        return path.getFileName() == null ? path.toString() : path.getFileName().toString();
-      }
-      if ("file".equals(resourceUrl.getProtocol())) {
-        final Path file = Path.of(resourceUrl.toURI());
-        final String suffix = BeanGraphMetadataListener.RESOURCE_PATH;
-        final String normalized = PathUtils.toUnixPath(file);
-        if (normalized.endsWith("/" + suffix)) {
-          return normalized.substring(0, normalized.length() - suffix.length() - 1);
-        }
-        return file.toString();
-      }
-    } catch (final Exception ignored) {
-      // Fall through to raw URL string
-    }
-    return raw;
   }
 }

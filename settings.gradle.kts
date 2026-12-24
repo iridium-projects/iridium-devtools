@@ -14,4 +14,5 @@ rootProject.name = "iridium-devtools"
 
 include("iridium-hot-reloading")
 include("iridium-bean-graph")
+include("iridium-build-validator")
 include("iridium-openapi-generator")
