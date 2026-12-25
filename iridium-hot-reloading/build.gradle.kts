@@ -14,8 +14,8 @@ dependencies {
 tasks.jar {
     manifest {
         attributes(
-            "Premain-Class" to "cc.asylum.iridium.reloading.agent.HotReloadingAgent",
-            "Agent-Class" to "cc.asylum.iridium.reloading.agent.HotReloadingAgent",
+            "Premain-Class" to "io.iridium4j.reloading.agent.HotReloadingAgent",
+            "Agent-Class" to "io.iridium4j.reloading.agent.HotReloadingAgent",
             "Can-Redefine-Classes" to "true",
         )
     }

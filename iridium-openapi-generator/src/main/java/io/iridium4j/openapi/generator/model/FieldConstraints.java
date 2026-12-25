@@ -1,0 +1,31 @@
+package io.iridium4j.openapi.generator.model;
+
+/**
+ * Validation and sanitization constraints extracted from an OpenAPI schema property.
+ */
+public record FieldConstraints(
+  boolean escapeHtml,
+  boolean notBlank,
+  boolean notNull,
+  Integer minSize,
+  Integer maxSize,
+  Long min,
+  Long max,
+  boolean email,
+  String pattern) {
+
+  public static final FieldConstraints NONE = new FieldConstraints(
+    false,
+    false,
+    false,
+    null,
+    null,
+    null,
+    null,
+    false,
+    null);
+
+  public boolean hasSize() {
+    return minSize != null || maxSize != null;
+  }
+}
