@@ -105,6 +105,9 @@ public final class BeanGraphCommand implements Callable<Integer> {
       if (summary.unresolvedCount() > 0) {
         System.err.printf("WARNING: Detected %d unresolved or ambiguous bean dependency(ies).%n", summary.unresolvedCount());
       }
+      if (summary.duplicateCount() > 0) {
+        System.err.printf("WARNING: Detected %d duplicate bean name collision(s).%n", summary.duplicateCount());
+      }
     }
 
     if (!formats.isEmpty()) {

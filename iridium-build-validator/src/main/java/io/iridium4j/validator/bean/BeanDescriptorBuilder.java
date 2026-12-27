@@ -3,6 +3,7 @@ package io.iridium4j.validator.bean;
 import io.iridium4j.config.ConfigurationProperties;
 import io.iridium4j.config.Value;
 import io.iridium4j.core.bean.BeanDefinition;
+import io.iridium4j.core.bean.BeanPool;
 import io.iridium4j.core.component.Component;
 import io.iridium4j.graph.metadata.BeanDependencyDescriptor;
 import io.iridium4j.graph.metadata.BeanDescriptor;
@@ -40,12 +41,33 @@ public final class BeanDescriptorBuilder {
    * @return corresponding bean descriptor
    */
   public BeanDescriptor describe(final BeanDefinition definition) {
-    final Class<?> type = definition.type();
+    return this.describe(definition.name(), definition.type(), false);
+  }
+
+  /**
+   * Builds a graph descriptor for a recorded bean registration.
+   *
+   * @param registration recorded bean registration from {@code BeanPool#registeredBeans()}
+   * @return corresponding bean descriptor
+   */
+  public BeanDescriptor describe(final BeanPool.RegisteredBeanInfo registration) {
+    return this.describe(registration.name(), registration.type(), registration.synthetic());
+  }
+
+  private BeanDescriptor describe(
+    final String name,
+    final Class<?> type,
+    final boolean synthetic
+  ) {
     final List<String> supertypes = this.supertypesOf(type);
     final boolean isConfig = type.isAnnotationPresent(ConfigurationProperties.class);
-    final String kind = isConfig ? "config" : "component";
-    final List<BeanDependencyDescriptor> dependencies = isConfig ? List.of() : this.constructorDependencies(type);
-    return new BeanDescriptor(definition.name(), type.getName(), kind, supertypes, dependencies);
+    final String kind = synthetic
+      ? "synthetic"
+      : (isConfig ? "config" : "component");
+    final List<BeanDependencyDescriptor> dependencies = isConfig || synthetic
+      ? List.of()
+      : this.constructorDependencies(type);
+    return new BeanDescriptor(name, type.getName(), kind, supertypes, dependencies);
   }
 
   private List<BeanDependencyDescriptor> constructorDependencies(final Class<?> type) {

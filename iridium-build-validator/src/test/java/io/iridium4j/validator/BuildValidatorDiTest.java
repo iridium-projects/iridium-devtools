@@ -14,6 +14,6 @@ final class BuildValidatorDiTest {
     final BuildValidator validator = BeanPool.instance().get(BuildValidator.class);
     assertNotNull(validator);
     assertEquals(3, validator.caseProviders().size());
-    assertEquals(9, validator.handlers().size());
+    assertEquals(10, validator.handlers().size());
   }
 }

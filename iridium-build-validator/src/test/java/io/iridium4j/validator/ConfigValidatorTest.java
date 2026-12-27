@@ -60,6 +60,13 @@ final class ConfigValidatorTest {
   ) {
   }
 
+  @ConfigurationProperties("security")
+  record SecurityConfig(
+      boolean requireAuth,
+      List<Integer> ports
+  ) {
+  }
+
   private final ConfigCaseProvider provider = new ConfigCaseProvider();
   private final ConfigConditions conditions = new ConfigConditions();
   private final ScalarValueValidator scalarValidator = new ScalarValueValidator();
@@ -150,6 +157,83 @@ final class ConfigValidatorTest {
           options(List.of(), Map.of(), Set.of())));
       assertEquals(1, result.issues().size());
       assertEquals(ValidationIssue.Code.CONFIG_LOAD_FAILED, result.issues().getFirst().code());
+    }
+  }
+
+  @Test
+  void rejectsInvalidBooleanValueAndAcceptsStandardBooleanSynonyms(@TempDir final Path tempDir) throws IOException {
+    Files.writeString(tempDir.resolve("application.yml"), """
+        security:
+          require-auth: tru
+          ports: [8080]
+        """, StandardCharsets.UTF_8);
+
+    final ConfigSchema schema = ConfigSchema.inspect(SecurityConfig.class);
+    try (URLClassLoader loader = new URLClassLoader(new URL[]{tempDir.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+      final var invalid = run(provider.create(schema, loader, Map.of(), options(List.of(), Map.of(), Set.of())));
+      assertTrue(invalid.issues().stream().anyMatch(i ->
+          i.severity() == Severity.ERROR
+              && i.code() == ValidationIssue.Code.CONFIG_INVALID_VALUE
+              && i.message().contains("security.requireAuth")),
+          () -> "Expected CONFIG_INVALID_VALUE for require-auth: tru, got: " + invalid.issues());
+
+      for (final String validBool : List.of("yes", "no", "on", "off", "1", "0", " true ")) {
+        final var valid = run(provider.create(
+            schema,
+            loader,
+            Map.of(),
+            options(List.of(), Map.of("security.require-auth", validBool), Set.of())));
+        assertTrue(valid.issues().isEmpty(), () -> "Expected '" + validBool + "' to be accepted, got: " + valid.issues());
+      }
+    }
+  }
+
+  @Test
+  void validatesListsAtomicallyFromHighestPrecedenceSource(@TempDir final Path tempDir) throws IOException {
+    Files.writeString(tempDir.resolve("application.yml"), """
+        security:
+          require-auth: true
+          ports:
+            - 8080
+            - not-a-port
+        """, StandardCharsets.UTF_8);
+    Files.writeString(tempDir.resolve("application-shorter.yml"), """
+        security:
+          ports:
+            - 9090
+        """, StandardCharsets.UTF_8);
+    Files.writeString(tempDir.resolve("application-empty.yml"), """
+        security:
+          ports: []
+        """, StandardCharsets.UTF_8);
+
+    final ConfigSchema schema = ConfigSchema.inspect(SecurityConfig.class);
+    try (URLClassLoader loader = new URLClassLoader(new URL[]{tempDir.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+      final var base = run(provider.create(schema, loader, Map.of(), options(List.of(), Map.of(), Set.of())));
+      assertTrue(base.issues().stream().anyMatch(i ->
+          i.code() == ValidationIssue.Code.CONFIG_INVALID_VALUE && i.message().contains("security.ports[1]")));
+
+      final var shorter = run(provider.create(schema, loader, Map.of(), options(List.of("shorter"), Map.of(), Set.of())));
+      assertTrue(shorter.issues().isEmpty(), () -> "Expected shorter profile list to replace base list, got: " + shorter.issues());
+
+      final var empty = run(provider.create(schema, loader, Map.of(), options(List.of("empty"), Map.of(), Set.of())));
+      assertTrue(empty.issues().isEmpty(), () -> "Expected empty profile list to replace base list, got: " + empty.issues());
+
+      final var csvOverride = run(provider.create(
+          schema,
+          loader,
+          Map.of(),
+          options(List.of(), Map.of("security.ports", "8080,9090"), Set.of())));
+      assertTrue(csvOverride.issues().isEmpty(), () -> "Expected CSV override to replace YAML list, got: " + csvOverride.issues());
+
+      final var badCsvOverride = run(provider.create(
+          schema,
+          loader,
+          Map.of(),
+          options(List.of(), Map.of("security.ports", "8080,bad"), Set.of())));
+      assertTrue(badCsvOverride.issues().stream().anyMatch(i ->
+          i.code() == ValidationIssue.Code.CONFIG_INVALID_VALUE && i.message().contains("security.ports")),
+          () -> "Expected invalid CSV override to fail validation, got: " + badCsvOverride.issues());
     }
   }
 

@@ -14,6 +14,7 @@ import java.util.List;
  * @param readyHooks registered {@code onReady} hooks and the beans they reference
  * @param cycles detected circular dependency paths
  * @param unresolved missing or ambiguous bean dependencies
+ * @param duplicates duplicate bean name collisions across modules
  * @param summary high-level graph metrics
  */
 @Serializable(Serializable.Format.JSON)
@@ -25,6 +26,13 @@ public record BeanGraph(
     List<ReadyHook> readyHooks,
     List<List<String>> cycles,
     List<UnresolvedDependency> unresolved,
+    List<DuplicateBean> duplicates,
     GraphSummary summary
 ) {
+  /**
+   * Normalizes the duplicates list to an immutable list.
+   */
+  public BeanGraph {
+    duplicates = duplicates == null ? List.of() : List.copyOf(duplicates);
+  }
 }

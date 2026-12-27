@@ -13,6 +13,7 @@ import java.util.List;
  * @param readyHookCount number of {@code onReady} hooks
  * @param cycleCount number of detected dependency cycles
  * @param unresolvedCount number of missing or ambiguous dependencies
+ * @param duplicateCount number of duplicate bean name collisions
  * @param rootBeans beans that no other bean depends on
  * @param leafBeans beans that have no outgoing bean dependencies
  */
@@ -24,6 +25,7 @@ public record GraphSummary(
     int readyHookCount,
     int cycleCount,
     int unresolvedCount,
+    int duplicateCount,
     List<String> rootBeans,
     List<String> leafBeans
 ) {

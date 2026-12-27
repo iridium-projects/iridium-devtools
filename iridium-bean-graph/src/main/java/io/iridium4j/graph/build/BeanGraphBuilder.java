@@ -14,6 +14,8 @@ import io.iridium4j.graph.model.BeanEdge;
 import io.iridium4j.graph.model.BeanGraph;
 import io.iridium4j.graph.model.BeanNode;
 import io.iridium4j.graph.model.DependencyStatus;
+import io.iridium4j.graph.model.DuplicateBean;
+import io.iridium4j.graph.model.DuplicateBeanEntry;
 import io.iridium4j.graph.model.GraphSummary;
 import io.iridium4j.graph.model.ReadyHook;
 import io.iridium4j.graph.model.RegistrarInfo;
@@ -32,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -93,6 +96,7 @@ public final class BeanGraphBuilder {
   public static BeanGraph build(final String projectName, final Collection<ModuleBeanSource> modules) {
     final List<RegistrarInfo> registrars = new ArrayList<>();
     final Map<String, DiscoveredBean> beansByName = new LinkedHashMap<>();
+    final Map<String, List<DiscoveredBean>> occurrencesByName = new LinkedHashMap<>();
     final List<DiscoveredReadyHook> discoveredHooks = new ArrayList<>();
     final Set<String> seenRegistrars = new LinkedHashSet<>();
 
@@ -105,7 +109,9 @@ public final class BeanGraphBuilder {
       }
 
       for (final BeanDescriptor bean : metadata.beans()) {
-        beansByName.put(bean.name(), new DiscoveredBean(bean, registrar, source));
+        final DiscoveredBean discovered = new DiscoveredBean(bean, registrar, source);
+        beansByName.put(bean.name(), discovered);
+        occurrencesByName.computeIfAbsent(bean.name(), ignored -> new ArrayList<>()).add(discovered);
       }
 
       for (final ReadyHookDescriptor hook : metadata.readyHooks()) {
@@ -113,14 +119,51 @@ public final class BeanGraphBuilder {
       }
     }
 
-    return assemble(projectName, registrars, List.copyOf(beansByName.values()), discoveredHooks);
+    final List<DuplicateBean> duplicates = detectDuplicates(occurrencesByName);
+    return assemble(projectName, registrars, List.copyOf(beansByName.values()), discoveredHooks, duplicates);
+  }
+
+  private static List<DuplicateBean> detectDuplicates(final Map<String, List<DiscoveredBean>> occurrencesByName) {
+    final List<DuplicateBean> duplicates = new ArrayList<>();
+    for (final Map.Entry<String, List<DiscoveredBean>> entry : occurrencesByName.entrySet()) {
+      final List<DiscoveredBean> occurrences = entry.getValue();
+      if (occurrences.size() <= 1 || isBenignSyntheticGroup(occurrences)) {
+        continue;
+      }
+
+      final List<DuplicateBeanEntry> duplicateEntries = occurrences.stream()
+          .map(occ -> new DuplicateBeanEntry(
+              occ.descriptor().type(),
+              occ.descriptor().kind(),
+              occ.registrar(),
+              occ.source()))
+          .toList();
+      duplicates.add(new DuplicateBean(entry.getKey(), duplicateEntries));
+    }
+
+    return List.copyOf(duplicates);
+  }
+
+  private static boolean isBenignSyntheticGroup(final List<DiscoveredBean> occurrences) {
+    final String firstType = occurrences.getFirst().descriptor().type();
+    for (final DiscoveredBean occurrence : occurrences) {
+      if (!"synthetic".equals(occurrence.descriptor().kind())) {
+        return false;
+      }
+      if (!Objects.equals(firstType, occurrence.descriptor().type())) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   private static BeanGraph assemble(
       final String projectName,
       final List<RegistrarInfo> registrars,
       final List<DiscoveredBean> discoveredBeans,
-      final List<DiscoveredReadyHook> discoveredHooks
+      final List<DiscoveredReadyHook> discoveredHooks,
+      final List<DuplicateBean> duplicates
   ) {
     final List<BeanEdge> edges = new ArrayList<>();
     final Set<BeanEdge> edgeSet = new LinkedHashSet<>();
@@ -208,6 +251,7 @@ public final class BeanGraphBuilder {
         readyHooks.size(),
         cycles.size(),
         unresolved.size(),
+        duplicates.size(),
         List.copyOf(rootBeans),
         List.copyOf(leafBeans));
 
@@ -219,6 +263,7 @@ public final class BeanGraphBuilder {
         List.copyOf(readyHooks),
         cycles,
         List.copyOf(unresolved),
+        duplicates,
         summary);
   }
 

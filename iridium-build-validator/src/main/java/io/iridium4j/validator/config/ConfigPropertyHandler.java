@@ -5,7 +5,6 @@ import io.iridium4j.config.schema.ConfigValueType;
 import io.iridium4j.config.source.Keys;
 import io.iridium4j.config.source.Sources;
 import io.iridium4j.core.component.Component;
-import io.iridium4j.core.util.StringUtils;
 import io.iridium4j.validator.model.Severity;
 import io.iridium4j.validator.model.ValidationCategory;
 import io.iridium4j.validator.model.ValidationIssue;
@@ -145,7 +144,11 @@ public final class ConfigPropertyHandler implements TypedValidationHandler<Confi
       return;
     }
 
-    this.validateCsvList(sources.get(key), prop, key, collector);
+    sources.rawList(key).ifPresent(items -> {
+      for (final String item : items) {
+        this.validateScalarValue(item, key, prop, prop.itemType(), "list item", collector);
+      }
+    });
   }
 
   private void validateIndexedList(
@@ -163,21 +166,6 @@ public final class ConfigPropertyHandler implements TypedValidationHandler<Confi
       }
 
       this.validateScalarValue(raw, indexedKey, prop, prop.itemType(), "value", collector);
-    }
-  }
-
-  private void validateCsvList(
-    final String raw,
-    final ConfigProperty prop,
-    final String key,
-    final ValidationCollector collector
-  ) {
-    if (raw == null || raw.isEmpty()) {
-      return;
-    }
-
-    for (final String item : StringUtils.split(raw, ',')) {
-      this.validateScalarValue(item, key, prop, prop.itemType(), "list item", collector);
     }
   }
 

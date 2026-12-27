@@ -16,6 +16,8 @@ import io.iridium4j.graph.model.BeanGraph;
 import io.iridium4j.graph.model.BeanLookupKind;
 import io.iridium4j.graph.model.BeanNode;
 import io.iridium4j.graph.model.DependencyStatus;
+import io.iridium4j.graph.model.DuplicateBean;
+import io.iridium4j.graph.model.DuplicateBeanEntry;
 import io.iridium4j.serialization.Serializers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,6 +83,8 @@ final class BeanGraphTest {
     assertEquals(1, graph.summary().readyHookCount());
     assertEquals(0, graph.summary().cycleCount());
     assertEquals(0, graph.summary().unresolvedCount());
+    assertEquals(0, graph.summary().duplicateCount());
+    assertTrue(graph.duplicates().isEmpty());
     assertEquals(List.of("taskController"), graph.summary().rootBeans());
     assertEquals(List.of("taskConfig", "dbHealth"), graph.summary().leafBeans());
 
@@ -168,5 +172,69 @@ final class BeanGraphTest {
     assertEquals("taskService", parsed.beans().getFirst().name());
     assertEquals(BeanLookupKind.SINGLE, parsed.beans().getFirst().dependencies().getFirst().lookup());
     assertEquals(1, parsed.readyHooks().size());
+  }
+
+  @Test
+  void detectsCrossModuleDuplicateBeanNamesAndRoundTripsJson(@TempDir final Path tempDir) throws IOException {
+    final var appSource = new ModuleBeanSource(
+        new ModuleBeanMetadata(
+            "app.gen.BeanRegistrarGenerated",
+            List.of(new BeanDescriptor("ownerCheck", "app.OwnerCheck", "component", List.of("shared.Rule"), List.of())),
+            List.of()),
+        "app-classes");
+
+    final var libSource = new ModuleBeanSource(
+        new ModuleBeanMetadata(
+            "lib.gen.BeanRegistrarGenerated",
+            List.of(new BeanDescriptor("ownerCheck", "lib.OwnerCheck", "factory", List.of("shared.Rule"), List.of())),
+            List.of()),
+        "lib.jar");
+
+    final BeanGraph graph = BeanGraphBuilder.build("dup-demo", List.of(appSource, libSource));
+
+    assertEquals(1, graph.summary().duplicateCount());
+    assertEquals(1, graph.duplicates().size());
+    final DuplicateBean duplicate = graph.duplicates().getFirst();
+    assertEquals("ownerCheck", duplicate.name());
+    assertEquals(
+        List.of(
+            new DuplicateBeanEntry("app.OwnerCheck", "component", "app.gen.BeanRegistrarGenerated", "app-classes"),
+            new DuplicateBeanEntry("lib.OwnerCheck", "factory", "lib.gen.BeanRegistrarGenerated", "lib.jar")),
+        duplicate.entries());
+
+    final Path jsonFile = tempDir.resolve("dup-graph.json");
+    BeanGraphJson.write(graph, jsonFile);
+    final BeanGraph roundTripped = BeanGraphJson.fromJson(Files.readString(jsonFile, StandardCharsets.UTF_8));
+    assertEquals(graph, roundTripped);
+  }
+
+  @Test
+  void ignoresIdenticalMultiModuleSyntheticBeansButReportsMismatchedOrNonSyntheticCollisions() {
+    final var moduleA = new ModuleBeanSource(
+        new ModuleBeanMetadata(
+            "modA.gen.BeanRegistrarGenerated",
+            List.of(
+                new BeanDescriptor("eventBus", "io.iridium4j.core.event.EventBus", "synthetic", List.of(), List.of()),
+                new BeanDescriptor("customBus", "io.iridium4j.core.event.EventBus", "synthetic", List.of(), List.of()),
+                new BeanDescriptor("mismatchSynth", "modA.BusA", "synthetic", List.of(), List.of())),
+            List.of()),
+        "mod-a.jar");
+
+    final var moduleB = new ModuleBeanSource(
+        new ModuleBeanMetadata(
+            "modB.gen.BeanRegistrarGenerated",
+            List.of(
+                new BeanDescriptor("eventBus", "io.iridium4j.core.event.EventBus", "synthetic", List.of(), List.of()),
+                new BeanDescriptor("customBus", "modB.CustomBus", "component", List.of(), List.of()),
+                new BeanDescriptor("mismatchSynth", "modB.BusB", "synthetic", List.of(), List.of())),
+            List.of()),
+        "mod-b.jar");
+
+    final BeanGraph graph = BeanGraphBuilder.build("synthetic-check", List.of(moduleA, moduleB));
+
+    assertEquals(2, graph.summary().duplicateCount());
+    assertTrue(graph.duplicates().stream().noneMatch(d -> d.name().equals("eventBus")));
+    assertTrue(graph.duplicates().stream().anyMatch(d -> d.name().equals("customBus")));
+    assertTrue(graph.duplicates().stream().anyMatch(d -> d.name().equals("mismatchSynth")));
   }
 }

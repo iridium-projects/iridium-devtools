@@ -240,6 +240,9 @@ public final class DiagramModel {
     if (summary.unresolvedCount() > 0) {
       sb.append(" · ").append(summary.unresolvedCount()).append(" unresolved");
     }
+    if (summary.duplicateCount() > 0) {
+      sb.append(" · ").append(summary.duplicateCount()).append(" duplicate(s)");
+    }
     return sb.toString();
   }
 

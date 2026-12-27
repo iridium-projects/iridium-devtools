@@ -1,13 +1,15 @@
 package io.iridium4j.validator.scan;
 
-import io.iridium4j.forgery.expr.ClassLitExpr;
+import io.iridium4j.core.result.Result;
 import io.iridium4j.core.util.ClassLoaderUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.List;
 
 /**
  * Class loader for inspecting a target application's {@code runtimeClasspath}.
@@ -48,6 +50,25 @@ public final class AppClassLoader extends URLClassLoader {
     }
 
     return super.findResources(name);
+  }
+
+  /**
+   * Enumerates matching resources strictly within this application's own
+   * classpath entries, excluding parent validator tool classpath entries even
+   * for {@code .class} resources.
+   *
+   * @param name resource path
+   * @return immutable list of matching resource URLs, or an {@link IOException}
+   */
+  public Result<List<URL>, IOException> findAppResources(final String name) {
+    return Result.of(() -> {
+      final Enumeration<URL> found = super.findResources(name);
+      final List<URL> urls = new ArrayList<>();
+      while (found.hasMoreElements()) {
+        urls.add(found.nextElement());
+      }
+      return List.copyOf(urls);
+    });
   }
 
   @Override

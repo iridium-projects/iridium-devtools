@@ -150,6 +150,29 @@ final class BeanGraphUmlTest {
     assertTrue(pngBytes.length > PNG_SIGNATURE.length);
   }
 
+  @Test
+  void includesDuplicateCountInDiagramSummaryLine() throws IOException {
+    final var sourceA = new ModuleBeanSource(
+        new ModuleBeanMetadata(
+            "a.gen.BeanRegistrarGenerated",
+            List.of(new BeanDescriptor("shared", "a.Shared", "component", List.of(), List.of())),
+            List.of()),
+        "a.jar");
+    final var sourceB = new ModuleBeanSource(
+        new ModuleBeanMetadata(
+            "b.gen.BeanRegistrarGenerated",
+            List.of(new BeanDescriptor("shared", "b.Shared", "component", List.of(), List.of())),
+            List.of()),
+        "b.jar");
+
+    final BeanGraph graph = BeanGraphBuilder.build("dup", List.of(sourceA, sourceB));
+    final Diagram model = DiagramModel.from(graph);
+    assertTrue(model.summaryLine().contains("1 duplicate(s)"), () -> "Unexpected summary: " + model.summaryLine());
+
+    final String svg = new String(BeanGraphUml.render(graph, DiagramFormat.SVG), StandardCharsets.UTF_8);
+    assertTrue(svg.contains("1 duplicate(s)"));
+  }
+
   private static BeanGraph sampleGraph() {
     final var appSource = new ModuleBeanSource(
         new ModuleBeanMetadata(
