@@ -5,6 +5,7 @@ import io.iridium4j.openapi.generator.config.GenerationMode;
 import io.iridium4j.openapi.generator.config.GeneratorConfig;
 import io.iridium4j.openapi.generator.emit.GenerationResult;
 import io.iridium4j.openapi.generator.emit.OpenApiGenerator;
+import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -20,6 +21,7 @@ import java.util.concurrent.Callable;
 /**
  * Command-line entry point invoked by {@code IridiumOpenApiGenerateTask}.
  */
+@Slf4j
 @Command(
     name = "iridium-openapi-generator",
     mixinStandardHelpOptions = true,
@@ -96,8 +98,8 @@ public final class OpenApiGeneratorCommand implements Callable<Integer> {
         resolvedTimeout);
 
     final GenerationResult result = OpenApiGenerator.generate(config);
-    System.out.printf(
-        "Generated %d server interface(s), %d client interface(s), and %d model(s) into %s%n",
+    log.info(
+        "Generated {} server interface(s), {} client interface(s), and {} model(s) into {}",
         result.serverInterfaces(),
         result.clientInterfaces(),
         result.models(),

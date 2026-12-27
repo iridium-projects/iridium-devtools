@@ -49,7 +49,7 @@ final class ModelEmitter {
 
       record.annotation(AnnotationHelper.generated());
       record.annotation(serializableAnnotation(model.supportsXml()));
-      addFields(record, model.fields(), config.validation());
+      addFields(record, model.fields(), model.supportsXml(), config.validation());
     }));
   }
 
@@ -70,18 +70,27 @@ final class ModelEmitter {
   private static void addFields(
     final RecordBuilder record,
     final List<ModelField> fields,
+    final boolean supportsXml,
     final boolean validation) {
     for (final ModelField field : fields) {
-      record.component(field.type(), field.javaName(), component -> configureField(component, field, validation));
+      record.component(field.type(), field.javaName(), component -> configureField(component, field, supportsXml, validation));
     }
   }
 
   private static void configureField(
     final RecordComponentBuilder component,
     final ModelField field,
+    final boolean supportsXml,
     final boolean validation) {
     if (field.description() != null && !field.description().isBlank()) {
       component.javadoc(field.description());
+    }
+
+    if (!field.name().equals(field.javaName())) {
+      component.annotation(AnnotationHelper.value(IridiumTypes.AVAJE_JSON_PROPERTY, field.name()));
+      if (supportsXml) {
+        component.annotation(AnnotationHelper.value(IridiumTypes.JACKSON_JSON_PROPERTY, field.name()));
+      }
     }
 
     if (validation) {
@@ -119,11 +128,19 @@ final class ModelEmitter {
       component.annotation(sizeAnnotation(constraints));
     }
 
-    if (constraints.min() != null) {
+    if (constraints.positive()) {
+      component.annotation(IridiumTypes.POSITIVE);
+    } else if (constraints.positiveOrZero()) {
+      component.annotation(IridiumTypes.POSITIVE_OR_ZERO);
+    } else if (constraints.min() != null) {
       component.annotation(AnnotationHelper.value(IridiumTypes.MIN, constraints.min()));
     }
 
-    if (constraints.max() != null) {
+    if (constraints.negative()) {
+      component.annotation(IridiumTypes.NEGATIVE);
+    } else if (constraints.negativeOrZero()) {
+      component.annotation(IridiumTypes.NEGATIVE_OR_ZERO);
+    } else if (constraints.max() != null) {
       component.annotation(AnnotationHelper.value(IridiumTypes.MAX, constraints.max()));
     }
 

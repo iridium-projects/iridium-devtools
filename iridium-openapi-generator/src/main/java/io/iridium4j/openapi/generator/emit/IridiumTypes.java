@@ -35,8 +35,15 @@ final class IridiumTypes {
   static final TypeRef SIZE = TypeRef.of("io.iridium4j.validation.annotation.Size");
   static final TypeRef MIN = TypeRef.of("io.iridium4j.validation.annotation.Min");
   static final TypeRef MAX = TypeRef.of("io.iridium4j.validation.annotation.Max");
+  static final TypeRef POSITIVE = TypeRef.of("io.iridium4j.validation.annotation.Positive");
+  static final TypeRef NEGATIVE = TypeRef.of("io.iridium4j.validation.annotation.Negative");
+  static final TypeRef POSITIVE_OR_ZERO = TypeRef.of("io.iridium4j.validation.annotation.PositiveOrZero");
+  static final TypeRef NEGATIVE_OR_ZERO = TypeRef.of("io.iridium4j.validation.annotation.NegativeOrZero");
   static final TypeRef EMAIL = TypeRef.of("io.iridium4j.validation.annotation.Email");
   static final TypeRef PATTERN = TypeRef.of("io.iridium4j.validation.annotation.Pattern");
+
+  static final TypeRef AVAJE_JSON_PROPERTY = TypeRef.of("io.avaje.jsonb.Json.Property");
+  static final TypeRef JACKSON_JSON_PROPERTY = TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty");
 
   static final TypeRef OPEN_API = TypeRef.of("io.iridium4j.web.openapi.annotation.OpenApi");
   static final TypeRef OPEN_API_OPERATION = TypeRef.of("io.iridium4j.web.openapi.annotation.OpenApiOperation");

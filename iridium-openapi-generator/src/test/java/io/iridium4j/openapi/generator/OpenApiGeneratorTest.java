@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -19,9 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -828,6 +833,548 @@ final class OpenApiGeneratorTest {
         "--download-timeout-seconds", "10");
     assertEquals(0, exitCode);
     assertTrue(Files.exists(outDir.resolve("com/example/cli/api/ItemsApi.java")));
+  }
+
+  @Test
+  void rejectsFractionalAndOutOfRangeNumericBoundsWhenValidationEnabled() throws IOException {
+    final List<String> invalidSchemas = List.of(
+        """
+            price:
+              type: number
+              format: double
+              minimum: 0.01
+        """,
+        """
+            discount:
+              type: number
+              format: double
+              maximum: 0.5
+        """,
+        """
+            hugeId:
+              type: integer
+              format: int64
+              maximum: 18446744073709551615
+        """,
+        """
+            overflowInt:
+              type: integer
+              format: int32
+              maximum: 3000000000
+        """);
+
+    int idx = 0;
+    for (final String propertyYaml : invalidSchemas) {
+      final int current = idx++;
+      final Path spec = writeYaml("bad-bound-" + current + ".yaml", """
+          openapi: 3.0.3
+          info:
+            title: Bound Test
+            version: 1.0.0
+          paths: {}
+          components:
+            schemas:
+              Payload:
+                type: object
+                properties:
+          """ + propertyYaml.indent(8));
+
+      assertThrows(IllegalArgumentException.class, () -> OpenApiGenerator.generate(GeneratorConfig.from(
+          spec, tempDir.resolve("out-bad-bound-" + current), "com.example.bounds", null, null,
+          GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false)),
+          () -> "Expected IllegalArgumentException for:\n" + propertyYaml);
+
+      // Generation succeeds when validation is disabled
+      final GenerationResult disabled = OpenApiGenerator.generate(GeneratorConfig.from(
+          spec, tempDir.resolve("out-bad-bound-noval-" + current), "com.example.bounds", null, null,
+          GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, false, false, false));
+      assertEquals(1, disabled.models());
+    }
+  }
+
+  @Test
+  void emitsExactZeroSignAndExclusiveIntegerBoundsInOas30And31() throws IOException {
+    final Path spec30 = writeYaml("bounds-30.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Exact Bounds 3.0
+          version: 1.0.0
+        paths: {}
+        components:
+          schemas:
+            Limits:
+              type: object
+              properties:
+                positiveAmount:
+                  type: number
+                  format: double
+                  minimum: 0
+                  exclusiveMinimum: true
+                nonNegativeAmount:
+                  type: number
+                  format: double
+                  minimum: 0
+                negativeDelta:
+                  type: number
+                  format: double
+                  maximum: 0
+                  exclusiveMaximum: true
+                nonPositiveDelta:
+                  type: number
+                  format: double
+                  maximum: 0
+                strictInt:
+                  type: integer
+                  minimum: 0
+                  exclusiveMinimum: true
+                  maximum: 10
+                  exclusiveMaximum: true
+        """);
+
+    final Path out30 = tempDir.resolve("out-bounds-30");
+    OpenApiGenerator.generate(GeneratorConfig.from(
+        spec30, out30, "com.example.b30", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false));
+    final String code30 = read(out30, "com/example/b30/model/Limits.java");
+    assertTrue(code30.contains("@Positive"));
+    assertTrue(code30.contains("@PositiveOrZero"));
+    assertTrue(code30.contains("@Negative"));
+    assertTrue(code30.contains("@NegativeOrZero"));
+    assertTrue(code30.contains("@Min(1L)") || code30.contains("@Min(1)"));
+    assertTrue(code30.contains("@Max(9L)") || code30.contains("@Max(9)"));
+
+    final Path spec31 = writeYaml("bounds-31.yaml", """
+        openapi: 3.1.0
+        info:
+          title: Exact Bounds 3.1
+          version: 1.0.0
+        paths: {}
+        components:
+          schemas:
+            Limits31:
+              type: object
+              properties:
+                positiveOnly:
+                  type: number
+                  exclusiveMinimum: 0
+                negativeOnly:
+                  type: number
+                  exclusiveMaximum: 0
+        """);
+
+    final Path out31 = tempDir.resolve("out-bounds-31");
+    OpenApiGenerator.generate(GeneratorConfig.from(
+        spec31, out31, "com.example.b31", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false));
+    final String code31 = read(out31, "com/example/b31/model/Limits31.java");
+    assertTrue(code31.contains("@Positive"));
+    assertTrue(code31.contains("@Negative"));
+  }
+
+  @Test
+  void boxesRequiredScalarPropertiesWithNotNullWhenValidationEnabled() throws IOException {
+    final Path spec = writeYaml("required-scalars.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Required Scalars
+          version: 1.0.0
+        paths: {}
+        components:
+          schemas:
+            Flags:
+              type: object
+              required: [count, id, ratio, active]
+              properties:
+                count:
+                  type: integer
+                id:
+                  type: integer
+                  format: int64
+                ratio:
+                  type: number
+                  format: double
+                active:
+                  type: boolean
+                optionalCount:
+                  type: integer
+        """);
+
+    final Path outValidated = tempDir.resolve("out-req-val");
+    OpenApiGenerator.generate(GeneratorConfig.from(
+        spec, outValidated, "com.example.req", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false));
+    final String validated = read(outValidated, "com/example/req/model/Flags.java");
+    assertTrue(validated.contains("@NotNull"));
+    assertTrue(validated.contains("Integer count"));
+    assertTrue(validated.contains("Long id"));
+    assertTrue(validated.contains("Double ratio"));
+    assertTrue(validated.contains("Boolean active"));
+    assertTrue(validated.contains("Integer optionalCount"));
+    assertFalse(validated.contains("int count"));
+    assertFalse(validated.contains("boolean active"));
+
+    final Path outUnvalidated = tempDir.resolve("out-req-noval");
+    OpenApiGenerator.generate(GeneratorConfig.from(
+        spec, outUnvalidated, "com.example.reqno", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, false, false, false));
+    final String unvalidated = read(outUnvalidated, "com/example/reqno/model/Flags.java");
+    assertTrue(unvalidated.contains("int count"));
+    assertTrue(unvalidated.contains("long id"));
+    assertTrue(unvalidated.contains("double ratio"));
+    assertTrue(unvalidated.contains("boolean active"));
+    assertTrue(unvalidated.contains("Integer optionalCount"));
+  }
+
+  @Test
+  void emitsJsonAndXmlPropertyAnnotationsAndRejectsJavaNameCollisions() throws IOException {
+    final Path spec = writeYaml("property-names.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Property Names API
+          version: 1.0.0
+        paths:
+          /xml:
+            get:
+              operationId: getXml
+              responses:
+                '200':
+                  description: OK
+                  content:
+                    application/xml:
+                      schema:
+                        $ref: '#/components/schemas/XmlUser'
+        components:
+          schemas:
+            JsonUser:
+              type: object
+              properties:
+                display_name:
+                  type: string
+                normalName:
+                  type: string
+            XmlUser:
+              type: object
+              properties:
+                display_name:
+                  type: string
+        """);
+
+    final Path outDir = tempDir.resolve("out-propnames");
+    OpenApiGenerator.generate(GeneratorConfig.from(
+        spec, outDir, "com.example.names", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false));
+
+    final String jsonUser = read(outDir, "com/example/names/model/JsonUser.java");
+    assertTrue(jsonUser.contains("import io.avaje.jsonb.Json;"));
+    assertTrue(jsonUser.contains("@Json.Property(\"display_name\")"));
+    assertTrue(jsonUser.contains("String displayName"));
+    assertFalse(jsonUser.contains("@JsonProperty("));
+    assertFalse(jsonUser.contains("@Json.Property(\"normalName\")"));
+
+    final String xmlUser = read(outDir, "com/example/names/model/XmlUser.java");
+    assertTrue(xmlUser.contains("@Json.Property(\"display_name\")"));
+    assertTrue(xmlUser.contains("@JsonProperty(\"display_name\")"));
+
+    final Path collidingSpec = writeYaml("colliding-names.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Colliding Names
+          version: 1.0.0
+        paths: {}
+        components:
+          schemas:
+            Broken:
+              type: object
+              properties:
+                display_name:
+                  type: string
+                displayName:
+                  type: string
+        """);
+    assertThrows(IllegalArgumentException.class, () -> OpenApiGenerator.generate(GeneratorConfig.from(
+        collidingSpec, tempDir.resolve("out-colliding"), "com.example.col", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false)));
+  }
+
+  @Test
+  void flattensInlineAndNestedObjectSchemasIntoValidatedRecords() throws IOException {
+    final Path spec = writeYaml("inline-objects.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Inline Models API
+          version: 1.0.0
+        paths:
+          /orders:
+            post:
+              operationId: createOrder
+              tags: [Orders]
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema:
+                      type: object
+                      required: [quantity, shipping]
+                      properties:
+                        quantity:
+                          type: integer
+                          minimum: 1
+                        shipping:
+                          type: object
+                          required: [zip]
+                          properties:
+                            zip:
+                              type: string
+                              pattern: '^[0-9]{5}$'
+              responses:
+                '204':
+                  description: Created
+        """);
+
+    final Path outDir = tempDir.resolve("out-inline");
+    final GenerationResult result = OpenApiGenerator.generate(GeneratorConfig.from(
+        spec, outDir, "com.example.inline", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false));
+
+    assertEquals(1, result.serverInterfaces());
+    assertTrue(result.models() >= 2, () -> "Expected inline request and nested object models, got " + result.models());
+
+    final List<String> modelSources = new ArrayList<>();
+    try (Stream<Path> files = Files.list(outDir.resolve("com/example/inline/model"))) {
+      for (final Path file : files.toList()) {
+        modelSources.add(Files.readString(file, StandardCharsets.UTF_8));
+      }
+    }
+    assertTrue(modelSources.stream().anyMatch(src -> src.contains("@NotNull") && src.contains("Integer quantity") && src.contains("@Min(")));
+    assertTrue(modelSources.stream().anyMatch(src -> src.contains("@Pattern(") && src.contains("String zip")));
+  }
+
+  @Test
+  void rejectsParameterConstraintsAndUnrepresentableSchemaConstraintsWhenValidationEnabled() throws IOException {
+    final Path paramSpec = writeYaml("param-constraint.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Param Constraint API
+          version: 1.0.0
+        paths:
+          /items/{code}:
+            get:
+              operationId: getByCode
+              parameters:
+                - name: code
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                    pattern: '^[A-Z]+$'
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    maximum: 100
+              responses:
+                '204':
+                  description: OK
+        """);
+    assertThrows(IllegalArgumentException.class, () -> OpenApiGenerator.generate(GeneratorConfig.from(
+        paramSpec, tempDir.resolve("out-param-val"), "com.example.pv", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false)));
+    assertEquals(1, OpenApiGenerator.generate(GeneratorConfig.from(
+        paramSpec, tempDir.resolve("out-param-noval"), "com.example.pnv", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, false, false, false)).serverInterfaces());
+
+    final List<String> unsupportedSchemas = List.of(
+        """
+            step:
+              type: integer
+              multipleOf: 5
+        """,
+        """
+            fixed:
+              type: string
+              const: ONLY_THIS
+        """,
+        """
+            priority:
+              type: integer
+              enum: [1, 2, 3]
+        """,
+        """
+            tags:
+              type: array
+              items:
+                type: string
+                pattern: '^[a-z]+$'
+        """);
+
+    int idx = 0;
+    for (final String prop : unsupportedSchemas) {
+      final int current = idx++;
+      final String oasVersion = prop.contains("const:") ? "3.1.0" : "3.0.3";
+      final Path spec = writeYaml("unsupported-" + current + ".yaml", """
+          openapi: %s
+          info:
+            title: Unsupported Constraint API
+            version: 1.0.0
+          paths: {}
+          components:
+            schemas:
+              Model:
+                type: object
+                properties:
+          """.formatted(oasVersion) + prop.indent(8));
+
+      assertThrows(IllegalArgumentException.class, () -> OpenApiGenerator.generate(GeneratorConfig.from(
+          spec, tempDir.resolve("out-unsup-" + current), "com.example.u", null, null,
+          GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false)),
+          () -> "Expected IllegalArgumentException for:\n" + prop);
+      assertEquals(1, OpenApiGenerator.generate(GeneratorConfig.from(
+          spec, tempDir.resolve("out-unsup-noval-" + current), "com.example.unv", null, null,
+          GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, false, false, false)).models());
+    }
+
+    // Structural keywords warn but do not fail generation
+    final Path warnOnlySpec = writeYaml("structural-warn.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Structural Warn API
+          version: 1.0.0
+        paths: {}
+        components:
+          schemas:
+            StrictObj:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                id:
+                  type: string
+                  readOnly: true
+        """);
+    assertEquals(1, OpenApiGenerator.generate(GeneratorConfig.from(
+        warnOnlySpec, tempDir.resolve("out-warn"), "com.example.warn", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false)).models());
+  }
+
+  @Test
+  void escapesJavadocBreakoutPayloadsAndCompilesSafelyWithZeroInjectedTypes() throws IOException {
+    final String asteriskPayload = "Innocent */ public class InjectedAsterisk { static { throw new Error(); } } /*";
+    final String unicodePayload = "Innocent \\u002a\\u002f public class InjectedUnicode { static { throw new Error(); } } /*";
+    final Path spec = writeYaml("javadoc-injection.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Injection Test
+          version: 1.0.0
+        tags:
+          - name: Secure
+            description: "%s"
+        paths:
+          /secure:
+            get:
+              operationId: checkSecure
+              tags: [Secure]
+              summary: "%s"
+              description: "%s"
+              responses:
+                '200':
+                  description: OK
+                  content:
+                    application/json:
+                      schema:
+                        $ref: '#/components/schemas/SafeRecord'
+        components:
+          schemas:
+            SafeRecord:
+              type: object
+              description: "%s"
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: "%s"
+            SafeStatus:
+              type: string
+              description: "%s"
+              enum: [OK]
+        """.formatted(
+        asteriskPayload,
+        unicodePayload,
+        asteriskPayload + " " + unicodePayload,
+        unicodePayload,
+        asteriskPayload,
+        asteriskPayload + " " + unicodePayload));
+
+    final Path outDir = tempDir.resolve("out-javadoc");
+    OpenApiGenerator.generate(GeneratorConfig.from(
+        spec, outDir, "com.example.safe", null, null,
+        GenerationMode.SERVER, ApiGrouping.TAG, "Api", true, true, false, false));
+
+    final Path stubsDir = tempDir.resolve("stubs");
+    writeStub(stubsDir, "io/iridium4j/codegen/Generated.java", """
+        package io.iridium4j.codegen;
+        public @interface Generated { String author(); String date(); }
+        """);
+    writeStub(stubsDir, "io/iridium4j/web/controller/RestController.java", """
+        package io.iridium4j.web.controller;
+        public @interface RestController { String value() default ""; }
+        """);
+    writeStub(stubsDir, "io/iridium4j/web/controller/mapping/GET.java", """
+        package io.iridium4j.web.controller.mapping;
+        public @interface GET { String value() default ""; }
+        """);
+    writeStub(stubsDir, "io/iridium4j/web/response/Response.java", """
+        package io.iridium4j.web.response;
+        public interface Response<T> {}
+        """);
+    writeStub(stubsDir, "io/iridium4j/serialization/Serializable.java", """
+        package io.iridium4j.serialization;
+        public @interface Serializable {
+          Format[] value() default { Format.JSON };
+          enum Format { JSON, XML }
+        }
+        """);
+    writeStub(stubsDir, "io/iridium4j/validation/annotation/NotNull.java", """
+        package io.iridium4j.validation.annotation;
+        public @interface NotNull {}
+        """);
+
+    final List<String> javaFiles = new ArrayList<>();
+    try (Stream<Path> generated = Files.walk(outDir); Stream<Path> stubs = Files.walk(stubsDir)) {
+      generated.filter(p -> p.toString().endsWith(".java")).map(Path::toString).forEach(javaFiles::add);
+      stubs.filter(p -> p.toString().endsWith(".java")).map(Path::toString).forEach(javaFiles::add);
+    }
+
+    final Path classesDir = tempDir.resolve("compiled-classes");
+    Files.createDirectories(classesDir);
+    final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    final ByteArrayOutputStream err = new ByteArrayOutputStream();
+    final List<String> args = new ArrayList<>();
+    args.add("-proc:none");
+    args.add("-d");
+    args.add(classesDir.toString());
+    args.addAll(javaFiles);
+
+    final int rc = compiler.run(null, null, err, args.toArray(String[]::new));
+    assertEquals(0, rc, () -> "Generated sources with Javadoc breakout payloads failed to compile:\n" + err.toString(StandardCharsets.UTF_8));
+
+    final List<String> compiledClasses;
+    try (Stream<Path> classes = Files.walk(classesDir)) {
+      compiledClasses = classes
+          .filter(p -> p.toString().endsWith(".class"))
+          .map(p -> classesDir.relativize(p).toString().replace('\\', '/'))
+          .toList();
+    }
+    assertTrue(compiledClasses.contains("com/example/safe/api/SecureApi.class"));
+    assertTrue(compiledClasses.contains("com/example/safe/model/SafeRecord.class"));
+    assertTrue(compiledClasses.contains("com/example/safe/model/SafeStatus.class"));
+    assertTrue(compiledClasses.stream().noneMatch(c -> c.contains("Injected")),
+        () -> "Unexpected injected class compiled: " + compiledClasses);
+  }
+
+  private static void writeStub(final Path root, final String relative, final String source) throws IOException {
+    final Path file = root.resolve(relative);
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, source, StandardCharsets.UTF_8);
   }
 
   private Path writeYaml(final String filename, final String content) throws IOException {

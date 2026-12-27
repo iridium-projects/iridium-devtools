@@ -11,6 +11,10 @@ public record FieldConstraints(
   Integer maxSize,
   Long min,
   Long max,
+  boolean positive,
+  boolean negative,
+  boolean positiveOrZero,
+  boolean negativeOrZero,
   boolean email,
   String pattern) {
 
@@ -22,6 +26,10 @@ public record FieldConstraints(
     null,
     null,
     null,
+    false,
+    false,
+    false,
+    false,
     false,
     null);
 

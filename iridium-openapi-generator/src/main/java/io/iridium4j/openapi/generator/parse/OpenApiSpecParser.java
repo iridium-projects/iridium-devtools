@@ -20,6 +20,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.parser.OpenAPIV3Parser;
 import io.swagger.v3.parser.core.models.ParseOptions;
 import io.swagger.v3.parser.core.models.SwaggerParseResult;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ import java.util.concurrent.TimeoutException;
 /**
  * Parses an OpenAPI 3 YAML or JSON file into the generator's {@link ApiSpec} model.
  */
+@Slf4j
 public final class OpenApiSpecParser {
 
   private static final List<String> FATAL_REF_ERROR_TOKENS = List.of(
@@ -76,8 +78,8 @@ public final class OpenApiSpecParser {
     final OpenAPI openApi = readOpenApiWithDeadline(config, scanResult, deadlineNanos, timeout);
     final SchemaTypeResolver typeResolver = new SchemaTypeResolver(config.modelPackage());
     final Set<String> xmlSchemas = XmlUsageCollector.collect(openApi);
-    final List<ModelType> models = ModelExtractor.extract(openApi, typeResolver, xmlSchemas);
-    final List<ApiOperationModel> operations = OperationExtractor.extract(openApi, typeResolver);
+    final List<ModelType> models = ModelExtractor.extract(openApi, typeResolver, xmlSchemas, config.validation());
+    final List<ApiOperationModel> operations = OperationExtractor.extract(openApi, typeResolver, config.validation());
     final List<ApiInterfaceModel> apis = OperationGrouper.group(openApi, operations, config);
 
     final Info info = openApi.getInfo();
@@ -130,6 +132,8 @@ public final class OpenApiSpecParser {
     options.setResolveFully(false);
     options.setResolveRequestBody(true);
     options.setResolveResponses(true);
+    options.setFlatten(true);
+    options.setCamelCaseFlattenNaming(true);
     options.setValidateInternalRefs(true);
     options.setValidateExternalRefs(true);
     options.setRemoteRefAllowList(config.allowedRemoteHosts());
@@ -157,8 +161,13 @@ public final class OpenApiSpecParser {
 
     final List<String> refErrors = new ArrayList<>();
     for (final String message : messages) {
-      if (message != null && isFatalRefMessage(message)) {
+      if (message == null || message.isBlank()) {
+        continue;
+      }
+      if (isFatalRefMessage(message)) {
         refErrors.add(message);
+      } else {
+        log.warn("OpenAPI parser warning for '{}': {}", location, message);
       }
     }
 

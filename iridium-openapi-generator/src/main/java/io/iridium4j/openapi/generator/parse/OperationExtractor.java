@@ -48,14 +48,17 @@ final class OperationExtractor {
    * @param typeResolver resolver mapping OpenAPI parameter, request, and response schemas to Java types
    * @return list of extracted operation models, or an empty list if no paths are declared
    */
-  static List<ApiOperationModel> extract(final OpenAPI openApi, final SchemaTypeResolver typeResolver) {
+  static List<ApiOperationModel> extract(
+      final OpenAPI openApi,
+      final SchemaTypeResolver typeResolver,
+      final boolean validation) {
     if (openApi.getPaths() == null) {
       return List.of();
     }
 
     final List<ApiOperationModel> operations = new ArrayList<>();
     for (final Map.Entry<String, PathItem> entry : openApi.getPaths().entrySet()) {
-      extractPath(openApi, entry.getKey(), entry.getValue(), typeResolver, operations);
+      extractPath(openApi, entry.getKey(), entry.getValue(), typeResolver, validation, operations);
     }
     return operations;
   }
@@ -65,6 +68,7 @@ final class OperationExtractor {
       final String path,
       final PathItem pathItem,
       final SchemaTypeResolver typeResolver,
+      final boolean validation,
       final List<ApiOperationModel> out) {
     final Map<PathItem.HttpMethod, Operation> byMethod = pathItem.readOperationsMap();
     if (byMethod == null) {
@@ -74,7 +78,7 @@ final class OperationExtractor {
     for (final Map.Entry<PathItem.HttpMethod, Operation> entry : byMethod.entrySet()) {
       final Operation operation = entry.getValue();
       final String httpMethod = entry.getKey().name();
-      out.add(toOperation(openApi, path, pathItem, httpMethod, operation, typeResolver));
+      out.add(toOperation(openApi, path, pathItem, httpMethod, operation, typeResolver, validation));
     }
   }
 
@@ -84,12 +88,13 @@ final class OperationExtractor {
       final PathItem pathItem,
       final String httpMethod,
       final Operation operation,
-      final SchemaTypeResolver typeResolver) {
+      final SchemaTypeResolver typeResolver,
+      final boolean validation) {
     final String operationId = resolveOperationId(httpMethod, fullPath, operation);
     final List<String> tags = operation.getTags() == null ? List.of() : List.copyOf(operation.getTags());
     final boolean blocking = ModelExtractor.readFlag(
         operation.getExtensions(), VendorExtensions.IRIDIUM_BLOCKING, VendorExtensions.BLOCKING);
-    final List<ApiParameterModel> parameters = extractParameters(openApi, pathItem, operation, typeResolver);
+    final List<ApiParameterModel> parameters = extractParameters(openApi, operationId, pathItem, operation, typeResolver, validation);
     final ApiRequestBodyModel requestBody = extractRequestBody(openApi, operation.getRequestBody(), typeResolver);
     final List<ApiResponseModel> responses = extractResponses(openApi, operation, typeResolver);
     final boolean producesXml = hasXmlSuccessResponse(responses);
@@ -125,16 +130,18 @@ final class OperationExtractor {
 
   private static List<ApiParameterModel> extractParameters(
       final OpenAPI openApi,
+      final String operationId,
       final PathItem pathItem,
       final Operation operation,
-      final SchemaTypeResolver typeResolver) {
+      final SchemaTypeResolver typeResolver,
+      final boolean validation) {
     final Map<String, Parameter> merged = new LinkedHashMap<>();
     putParameters(openApi, merged, pathItem.getParameters());
     putParameters(openApi, merged, operation.getParameters());
 
     final List<ApiParameterModel> result = new ArrayList<>(merged.size());
     for (final Parameter parameter : merged.values()) {
-      result.add(toParameter(parameter, typeResolver));
+      result.add(toParameter(operationId, parameter, typeResolver, validation));
     }
     return result;
   }
@@ -155,11 +162,23 @@ final class OperationExtractor {
   }
 
   private static ApiParameterModel toParameter(
+      final String operationId,
       final Parameter parameter,
-      final SchemaTypeResolver typeResolver) {
+      final SchemaTypeResolver typeResolver,
+      final boolean validation) {
     final ParameterLocation location = ParameterLocation.parse(parameter.getIn());
     final boolean required = location == ParameterLocation.PATH || Boolean.TRUE.equals(parameter.getRequired());
     final Schema<?> schema = parameter.getSchema();
+    if (validation && schema != null && schema.get$ref() == null) {
+      final List<String> constraints = ModelExtractor.collectScalarConstraintNames(schema);
+      if (!constraints.isEmpty()) {
+        throw new IllegalArgumentException(
+            "Operation '" + operationId + "' " + parameter.getIn() + " parameter '" + parameter.getName()
+                + "' declares validation constraint(s) not enforced on controller parameters ("
+                + String.join(", ", constraints)
+                + "); set validation = false or enforce in controller logic");
+      }
+    }
     final String defaultValue = schema != null && schema.getDefault() != null
         ? String.valueOf(schema.getDefault())
         : null;
