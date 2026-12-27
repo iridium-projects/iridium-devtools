@@ -26,6 +26,12 @@ final class ChangeClassifier {
   private ChangeClassifier() {
   }
 
+  /**
+   * Determines whether the given class bytecode carries the runtime-visible {@code @Generated} annotation.
+   *
+   * @param classBytes compiled class bytecode to inspect
+   * @return {@code true} if the class is annotated with {@code io.iridium4j.codegen.Generated}
+   */
   static boolean isGeneratedClass(final byte[] classBytes) {
     if (classBytes == null || classBytes.length == 0) {
       return false;
@@ -44,19 +50,44 @@ final class ChangeClassifier {
     }
   }
 
+  /**
+   * Determines whether any changed resource path requires a full JVM restart rather than hot reloading.
+   *
+   * @param resources changed resource paths relative to their watched root
+   * @return {@code true} if any resource is neither a service descriptor nor ignored build metadata
+   */
   static boolean requiresRestart(final Set<Path> resources) {
     return resources.stream()
         .anyMatch(path -> !isServiceDescriptor(path) && !isBuildMetadata(path));
   }
 
+  /**
+   * Checks whether any path in the changed resource set is a {@code META-INF/services/} descriptor.
+   *
+   * @param resources changed resource paths relative to their watched root
+   * @return {@code true} if at least one service descriptor is present
+   */
   static boolean hasServiceDescriptor(final Set<Path> resources) {
     return resources.stream().anyMatch(ChangeClassifier::isServiceDescriptor);
   }
 
+  /**
+   * Checks whether the given resource path resides under {@code META-INF/services/}.
+   *
+   * @param path resource path to test
+   * @return {@code true} if {@code path} is a service descriptor
+   */
   static boolean isServiceDescriptor(final Path path) {
     return matchesPrefix(path, SERVICES_PREFIX);
   }
 
+  /**
+   * Checks whether the given resource path is ignored build metadata (such as {@code META-INF/iridium/}
+   * or {@code META-INF/gradle/}).
+   *
+   * @param path resource path to test
+   * @return {@code true} if {@code path} is ignored build metadata
+   */
   static boolean isBuildMetadata(final Path path) {
     return IGNORED_METADATA_PREFIXES.stream()
         .anyMatch(prefix -> matchesPrefix(path, prefix));

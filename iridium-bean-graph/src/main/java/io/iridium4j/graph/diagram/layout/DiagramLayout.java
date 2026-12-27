@@ -220,6 +220,13 @@ public final class DiagramLayout {
     return new double[] {width, height};
   }
 
+  /**
+   * Builds the secondary metadata line displayed beneath a node card's title from its subtitle
+   * and {@code onReady} hook status.
+   *
+   * @param node the node card whose metadata line is formatted
+   * @return formatted metadata line, or an empty string when neither subtitle nor {@code onReady} is present
+   */
   public static String buildMetaLine(final NodeCard node) {
     final boolean hasSub = node.subtitle() != null && !node.subtitle().isBlank();
     if (hasSub && node.onReady()) {

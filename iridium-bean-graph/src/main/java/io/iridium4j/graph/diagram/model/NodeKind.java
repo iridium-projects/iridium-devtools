@@ -25,26 +25,57 @@ public enum NodeKind {
     this.fill = fill;
   }
 
+  /**
+   * Returns the human-readable legend label for this node kind.
+   *
+   * @return display label
+   */
   public String label() {
     return label;
   }
 
+  /**
+   * Returns the border and accent color for this node kind.
+   *
+   * @return accent color
+   */
   public Color accent() {
     return accent;
   }
 
+  /**
+   * Returns the header fill tint color for this node kind.
+   *
+   * @return fill color
+   */
   public Color fill() {
     return fill;
   }
 
+  /**
+   * Returns the hexadecimal RGB string for this node kind's accent color.
+   *
+   * @return uppercase hex accent color prefixed with {@code #}
+   */
   public String accentHex() {
     return DiagramModel.toHex(accent);
   }
 
+  /**
+   * Returns the hexadecimal RGB string for this node kind's fill color.
+   *
+   * @return uppercase hex fill color prefixed with {@code #}
+   */
   public String fillHex() {
     return DiagramModel.toHex(fill);
   }
 
+  /**
+   * Maps a bean kind string to the corresponding {@link NodeKind}, defaulting to {@link #COMPONENT}.
+   *
+   * @param kind raw bean kind string, or {@code null}
+   * @return matching {@link NodeKind}, or {@link #COMPONENT} when unrecognized or {@code null}
+   */
   public static NodeKind fromBeanKind(final String kind) {
     if (kind == null) {
       return COMPONENT;

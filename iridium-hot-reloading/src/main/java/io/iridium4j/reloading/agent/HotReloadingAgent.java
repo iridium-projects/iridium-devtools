@@ -55,6 +55,11 @@ public final class HotReloadingAgent {
     new HotReloadingAgent(instrumentation).start(args);
   }
 
+  /**
+   * Starts the background daemon watcher thread for the configured directories.
+   *
+   * @param args path-separator delimited directories to watch, or {@code null}/blank for defaults
+   */
   public void start(final String args) {
     final List<Path> watchDirs = parseWatchDirs(args);
     final Reloader reloader = new Reloader(this.instrumentation, watchDirs, buildRestartAction());
@@ -67,6 +72,12 @@ public final class HotReloadingAgent {
     log.info("watching {}", watchDirs);
   }
 
+  /**
+   * Parses and normalizes the list of directories to watch from the agent argument string.
+   *
+   * @param args path-separator delimited directories, or {@code null}/blank to use default build output directories
+   * @return distinct list of normalized absolute directory paths
+   */
   public static List<Path> parseWatchDirs(final String args) {
     final List<String> rawDirs = StringUtils.blank(args)
         ? DEFAULT_DIRS

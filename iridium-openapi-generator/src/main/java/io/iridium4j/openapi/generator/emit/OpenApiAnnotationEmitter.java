@@ -22,6 +22,12 @@ final class OpenApiAnnotationEmitter {
   private OpenApiAnnotationEmitter() {
   }
 
+  /**
+   * Builds an {@code @OpenApiTag} annotation from the interface model's tag name and optional description.
+   *
+   * @param api grouped API interface model
+   * @return built {@code @OpenApiTag} annotation use
+   */
   static AnnotationUse tagAnnotation(final ApiInterfaceModel api) {
     return AnnotationHelper.build(IridiumTypes.OPEN_API_TAG, builder -> {
       builder.member("name", api.tagName());
@@ -29,6 +35,13 @@ final class OpenApiAnnotationEmitter {
     });
   }
 
+  /**
+   * Builds an {@code @OpenApi} wrapper annotation containing the {@code @OpenApiOperation} metadata
+   * for the given operation.
+   *
+   * @param operation extracted operation model
+   * @return built {@code @OpenApi} annotation use
+   */
   static AnnotationUse openApiAnnotation(final ApiOperationModel operation) {
     final AnnotationUse operationAnnotation = AnnotationHelper.build(
         IridiumTypes.OPEN_API_OPERATION,

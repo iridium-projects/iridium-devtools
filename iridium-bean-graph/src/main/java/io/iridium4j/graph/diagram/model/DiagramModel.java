@@ -261,6 +261,12 @@ public final class DiagramModel {
     return StringUtils.blank(fqn) ? "" : StringUtils.simpleName(fqn);
   }
 
+  /**
+   * Formats an AWT {@link Color} as an uppercase hexadecimal RGB string (for example, {@code #3B5B8A}).
+   *
+   * @param color the color to format
+   * @return hexadecimal RGB string prefixed with {@code #}
+   */
   static String toHex(final Color color) {
     return String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
   }

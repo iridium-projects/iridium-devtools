@@ -32,11 +32,21 @@ public final class WatchRegistry {
   private final Map<WatchKey, Path> keyRoots = new HashMap<>();
   private final Set<Path> registeredRoots = new LinkedHashSet<>();
 
+  /**
+   * Creates a watch registry for the given root directories and watch service.
+   *
+   * @param roots        watched root directories
+   * @param watchService watch service used to register directory keys
+   */
   WatchRegistry(final List<Path> roots, final WatchService watchService) {
     this.roots = List.copyOf(roots);
     this.watchService = watchService;
   }
 
+  /**
+   * Registers all existing watched root directory trees and watches the nearest existing ancestor
+   * for any root that does not yet exist.
+   */
   void registerAvailableRoots() {
     for (final Path root : this.roots) {
       if (Files.isDirectory(root)) {
@@ -75,6 +85,13 @@ public final class WatchRegistry {
     }
   }
 
+  /**
+   * Recursively registers {@code start} and all of its subdirectories under the given watched root.
+   *
+   * @param root  watched root directory associated with the registered keys
+   * @param start starting directory whose subtree should be registered
+   * @throws IOException if walking the directory tree or registering a watch key fails
+   */
   void registerTree(final Path root, final Path start) throws IOException {
     try (Stream<Path> walk = Files.walk(start)) {
       for (final Path directory : walk.filter(Files::isDirectory).toList()) {
@@ -84,14 +101,30 @@ public final class WatchRegistry {
     }
   }
 
+  /**
+   * Returns whether at least one watch key is currently registered.
+   *
+   * @return {@code true} if one or more watch keys are active
+   */
   boolean hasKeys() {
     return !this.keyRoots.isEmpty();
   }
 
+  /**
+   * Checks whether the given watch key is tracked by this registry.
+   *
+   * @param key watch key to check
+   * @return {@code true} if {@code key} is registered in this registry
+   */
   boolean isRegistered(final WatchKey key) {
     return this.keyRoots.containsKey(key);
   }
 
+  /**
+   * Resets the watch key to continue receiving events, removing it from the registry if it is no longer valid.
+   *
+   * @param key watch key to reset or remove
+   */
   void resetOrRemove(final WatchKey key) {
     if (!key.reset()) {
       final Path root = this.keyRoots.remove(key);
@@ -101,6 +134,12 @@ public final class WatchRegistry {
     }
   }
 
+  /**
+   * Resolves the watched root directory that contains the given file path.
+   *
+   * @param file file path to match against configured roots
+   * @return the matching watched root directory, or {@code null} if {@code file} is outside all roots
+   */
   Path owningRoot(final Path file) {
     for (final Path root : this.roots) {
       if (file.startsWith(root)) {

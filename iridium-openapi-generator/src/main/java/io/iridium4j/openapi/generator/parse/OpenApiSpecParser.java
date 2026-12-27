@@ -23,6 +23,12 @@ public final class OpenApiSpecParser {
   private OpenApiSpecParser() {
   }
 
+  /**
+   * Reads and parses the configured OpenAPI specification into an {@link ApiSpec} ready for code emission.
+   *
+   * @param config generator configuration specifying the input specification, package names, and grouping rules
+   * @return parsed API specification containing grouped interfaces and schema models
+   */
   public static ApiSpec parse(final GeneratorConfig config) {
     final OpenAPI openApi = readOpenApi(config.inputSpec().toString());
     final SchemaTypeResolver typeResolver = new SchemaTypeResolver(config.modelPackage());

@@ -117,6 +117,13 @@ public final class BeanGraphCommand implements Callable<Integer> {
     return 0;
   }
 
+  /**
+   * Parses a comma-separated format option string into an ordered list of unique diagram formats,
+   * ignoring {@code none} entries.
+   *
+   * @param option comma-separated format names, or {@code null}/blank
+   * @return ordered list of parsed diagram formats
+   */
   static List<DiagramFormat> parseFormats(final String option) {
     final List<String> tokens = StringUtils.split(option, ',');
     if (tokens.isEmpty()) {

@@ -46,14 +46,32 @@ public final class Reloader {
   private final Runnable onRestartRequired;
   private final Runnable rebindAction;
 
+  /**
+   * Creates a reloader with no watched roots and a no-op restart handler.
+   *
+   * @param instrumentation the JVM instrumentation service used to redefine classes
+   */
   public Reloader(final Instrumentation instrumentation) {
     this(instrumentation, List.of(), ClassLoaderUtils.current(), () -> {}, Reloader::reloadApplication);
   }
 
+  /**
+   * Creates a reloader with no watched roots and the given restart callback.
+   *
+   * @param instrumentation   the JVM instrumentation service used to redefine classes
+   * @param onRestartRequired callback invoked when a change requires a JVM restart
+   */
   public Reloader(final Instrumentation instrumentation, final Runnable onRestartRequired) {
     this(instrumentation, List.of(), ClassLoaderUtils.current(), onRestartRequired, Reloader::reloadApplication);
   }
 
+  /**
+   * Creates a reloader using the current thread context class loader and default application rebind action.
+   *
+   * @param instrumentation   the JVM instrumentation service used to redefine classes
+   * @param watchRoots        watched build output directories used for service readiness checks
+   * @param onRestartRequired callback invoked when a change requires a JVM restart
+   */
   public Reloader(
       final Instrumentation instrumentation,
       final List<Path> watchRoots,
@@ -62,6 +80,13 @@ public final class Reloader {
     this(instrumentation, watchRoots, ClassLoaderUtils.current(), onRestartRequired, Reloader::reloadApplication);
   }
 
+  /**
+   * Creates a reloader with no watched roots and custom restart and rebind callbacks.
+   *
+   * @param instrumentation   the JVM instrumentation service used to redefine classes
+   * @param onRestartRequired callback invoked when a change requires a JVM restart
+   * @param rebindAction      callback invoked to rebind framework wiring after generated changes
+   */
   Reloader(
       final Instrumentation instrumentation,
       final Runnable onRestartRequired,
@@ -70,6 +95,15 @@ public final class Reloader {
     this(instrumentation, List.of(), ClassLoaderUtils.current(), onRestartRequired, rebindAction);
   }
 
+  /**
+   * Creates a reloader with explicit watch roots, class loader, and lifecycle callbacks.
+   *
+   * @param instrumentation   the JVM instrumentation service used to redefine classes
+   * @param watchRoots        watched build output directories used for service readiness checks
+   * @param classLoader       class loader preferred when resolving loaded classes and service providers
+   * @param onRestartRequired callback invoked when a change requires a JVM restart
+   * @param rebindAction      callback invoked to rebind framework wiring after generated changes
+   */
   Reloader(
       final Instrumentation instrumentation,
       final List<Path> watchRoots,

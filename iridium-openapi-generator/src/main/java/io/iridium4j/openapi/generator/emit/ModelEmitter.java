@@ -26,6 +26,13 @@ final class ModelEmitter {
   private ModelEmitter() {
   }
 
+  /**
+   * Emits a Forgery {@link SourceFile} defining a Java {@code record} or {@code enum} for the given model.
+   *
+   * @param model  extracted record or enum model to emit
+   * @param config generator configuration supplying package and validation settings
+   * @return generated Java source file for the model type
+   */
   static SourceFile emit(final ModelType model, final GeneratorConfig config) {
     return switch (model) {
       case final RecordModel record -> emitRecord(record, config);

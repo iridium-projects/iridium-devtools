@@ -23,18 +23,38 @@ public enum EdgeStyle {
     this.bold = bold;
   }
 
+  /**
+   * Returns the AWT stroke color for this edge style.
+   *
+   * @return edge stroke color
+   */
   public Color color() {
     return color;
   }
 
+  /**
+   * Returns the hexadecimal RGB color code for this edge style.
+   *
+   * @return uppercase hex color string prefixed with {@code #}
+   */
   public String colorHex() {
     return DiagramModel.toHex(color);
   }
 
+  /**
+   * Indicates whether edges of this style are rendered with a dashed stroke.
+   *
+   * @return {@code true} if the stroke is dashed
+   */
   public boolean dashed() {
     return dashed;
   }
 
+  /**
+   * Indicates whether edges of this style are rendered with a bold stroke.
+   *
+   * @return {@code true} if the stroke is bold
+   */
   public boolean bold() {
     return bold;
   }

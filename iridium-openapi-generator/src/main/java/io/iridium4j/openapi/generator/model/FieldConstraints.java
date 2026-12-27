@@ -25,6 +25,11 @@ public record FieldConstraints(
     false,
     null);
 
+  /**
+   * Returns whether either a minimum or maximum size constraint is configured.
+   *
+   * @return {@code true} if {@link #minSize()} or {@link #maxSize()} is non-null
+   */
   public boolean hasSize() {
     return minSize != null || maxSize != null;
   }

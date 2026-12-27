@@ -36,14 +36,34 @@ public final class ClassWatcher implements Runnable {
   private boolean deferredWarned = false;
   private int consecutiveFailures = 0;
 
+  /**
+   * Creates a watcher for a single root directory with default debounce and retry intervals.
+   *
+   * @param root     root directory to watch for class and resource changes
+   * @param reloader reloader invoked when a debounced change batch is ready
+   */
   public ClassWatcher(final Path root, final Reloader reloader) {
     this(List.of(root), reloader, DEFAULT_DEBOUNCE_MILLIS, DEFERRED_RETRY_MILLIS);
   }
 
+  /**
+   * Creates a watcher for multiple root directories with default debounce and retry intervals.
+   *
+   * @param roots    root directories to watch for class and resource changes
+   * @param reloader reloader invoked when a debounced change batch is ready
+   */
   public ClassWatcher(final List<Path> roots, final Reloader reloader) {
     this(roots, reloader, DEFAULT_DEBOUNCE_MILLIS, DEFERRED_RETRY_MILLIS);
   }
 
+  /**
+   * Creates a watcher with explicit debounce and deferred-retry timings.
+   *
+   * @param roots               root directories to watch for class and resource changes
+   * @param reloader            reloader invoked when a debounced change batch is ready
+   * @param debounceMillis      quiet period in milliseconds used to coalesce bursts of file events
+   * @param deferredRetryMillis delay in milliseconds between retries of a deferred reload batch
+   */
   ClassWatcher(
       final List<Path> roots,
       final Reloader reloader,

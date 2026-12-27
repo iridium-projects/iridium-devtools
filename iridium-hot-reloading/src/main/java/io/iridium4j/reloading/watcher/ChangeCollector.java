@@ -31,6 +31,13 @@ public final class ChangeCollector {
   private final Map<String, Path> changedClasses = new LinkedHashMap<>();
   private final Set<Path> changedResources = new LinkedHashSet<>();
 
+  /**
+   * Polls all pending filesystem events from the given watch key, records changed files,
+   * and resets or unregisters the key.
+   *
+   * @param key      the watch key signalled by the watch service
+   * @param registry the watch registry tracking registered roots and keys
+   */
   public void collect(final WatchKey key, final WatchRegistry registry) {
     if (!registry.isRegistered(key)) {
       registry.resetOrRemove(key);
@@ -45,6 +52,13 @@ public final class ChangeCollector {
     registry.resetOrRemove(key);
   }
 
+  /**
+   * Records the file as a changed class or resource if it is a regular file whose modification
+   * timestamp differs from the last observed timestamp.
+   *
+   * @param root watched root directory owning the file
+   * @param file path to the candidate file
+   */
   public void recordIfChanged(final Path root, final Path file) {
     if (!Files.isRegularFile(file)) {
       return;
@@ -70,6 +84,11 @@ public final class ChangeCollector {
     }
   }
 
+  /**
+   * Returns an immutable snapshot of all collected changes since the last drain and clears the internal buffers.
+   *
+   * @return immutable batch of accumulated class and resource changes
+   */
   public ChangeBatch drain() {
     final ChangeBatch batch = new ChangeBatch(
         Map.copyOf(this.changedClasses),

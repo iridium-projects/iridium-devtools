@@ -23,6 +23,15 @@ final class OperationGrouper {
   private OperationGrouper() {
   }
 
+  /**
+   * Partitions extracted operations into {@link ApiInterfaceModel} groups according to {@code config.grouping()}
+   * and computes each interface's shared static base path.
+   *
+   * @param openApi    parsed OpenAPI specification providing tag descriptions
+   * @param operations extracted operations to partition
+   * @param config     generator configuration controlling grouping strategy, naming suffix, and blocking mode
+   * @return list of grouped API interface models
+   */
   static List<ApiInterfaceModel> group(
       final OpenAPI openApi,
       final List<ApiOperationModel> operations,

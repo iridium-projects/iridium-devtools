@@ -33,6 +33,10 @@ public record GeneratorConfig(
   boolean openApiAnnotations,
   boolean blocking) {
 
+  /**
+   * Normalizes record components, defaulting a blank interface suffix to
+   * {@code VendorExtensions.DEFAULT_INTERFACE_SUFFIX}.
+   */
   public GeneratorConfig {
     interfaceSuffix = StringUtils.isBlank(interfaceSuffix) ? VendorExtensions.DEFAULT_INTERFACE_SUFFIX : interfaceSuffix.trim();
   }

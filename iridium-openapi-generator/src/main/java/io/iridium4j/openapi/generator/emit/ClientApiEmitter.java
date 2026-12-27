@@ -19,6 +19,14 @@ final class ClientApiEmitter {
   private ClientApiEmitter() {
   }
 
+  /**
+   * Emits a Forgery {@link SourceFile} defining an {@code @HttpClient} interface for the given API group.
+   *
+   * @param api       grouped API interface model containing operations to emit
+   * @param serverUrl base server URL placed on the {@code @HttpClient} annotation
+   * @param config    generator configuration supplying target package details
+   * @return generated Java source file for the client interface
+   */
   static SourceFile emit(
       final ApiInterfaceModel api,
       final String serverUrl,

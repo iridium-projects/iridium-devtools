@@ -83,6 +83,11 @@ public final class OpenApiGeneratorCommand implements Callable<Integer> {
     return 0;
   }
 
+  /**
+   * Executes the OpenAPI generator CLI with the given arguments and exits with the command status code.
+   *
+   * @param args command-line arguments
+   */
   public static void main(final String[] args) {
     final int exitCode = new CommandLine(new OpenApiGeneratorCommand()).execute(args);
     System.exit(exitCode);

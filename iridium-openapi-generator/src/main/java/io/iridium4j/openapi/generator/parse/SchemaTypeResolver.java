@@ -25,10 +25,22 @@ final class SchemaTypeResolver {
 
   private final String modelPackage;
 
+  /**
+   * Creates a schema type resolver targeting the given generated model package.
+   *
+   * @param modelPackage Java package name used when resolving {@code $ref} schema references
+   */
   SchemaTypeResolver(final String modelPackage) {
     this.modelPackage = modelPackage;
   }
 
+  /**
+   * Resolves an OpenAPI schema node to its corresponding Forgery {@link TypeRef}.
+   *
+   * @param schema             OpenAPI schema to resolve, or {@code null}
+   * @param primitivePreferred whether primitive Java types should be preferred over boxed wrappers
+   * @return resolved Java type reference, defaulting to {@link TypeRef#OBJECT} when unspecified
+   */
   TypeRef resolve(final Schema<?> schema, final boolean primitivePreferred) {
     if (schema == null) {
       return TypeRef.OBJECT;
@@ -54,6 +66,12 @@ final class SchemaTypeResolver {
     };
   }
 
+  /**
+   * Converts a primitive {@link TypeRef} to its boxed wrapper type, returning non-primitive types unchanged.
+   *
+   * @param type candidate type reference
+   * @return boxed reference type, or {@code type} itself if it is not primitive
+   */
   static TypeRef box(final TypeRef type) {
     if (!(type instanceof PrimitiveRef primitive)) {
       return type;
@@ -71,6 +89,13 @@ final class SchemaTypeResolver {
     };
   }
 
+  /**
+   * Returns the effective non-null OpenAPI type name for a schema, supporting both OpenAPI 3.0 {@code type}
+   * and OpenAPI 3.1 {@code types}.
+   *
+   * @param schema OpenAPI schema to inspect
+   * @return primary non-{@code null} type token, or {@code null} if untyped
+   */
   static String schemaType(final Schema<?> schema) {
     if (schema.getType() != null) {
       return schema.getType();

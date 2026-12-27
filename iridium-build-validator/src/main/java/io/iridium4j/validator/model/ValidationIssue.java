@@ -22,6 +22,9 @@ public record ValidationIssue(
   String hint
 ) {
 
+  /**
+   * Stable machine-readable codes identifying specific build validation issues.
+   */
   public enum Code {
     COMPONENT_MISSING_SLOT,
     COMPONENT_DUPLICATE_SLOT,

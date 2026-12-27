@@ -23,6 +23,13 @@ final class XmlUsageCollector {
   private XmlUsageCollector() {
   }
 
+  /**
+   * Collects the names of all component schemas referenced directly or transitively by XML request
+   * or response media types.
+   *
+   * @param openApi parsed OpenAPI specification to scan
+   * @return ordered set of component schema names that participate in XML payloads
+   */
   static Set<String> collect(final OpenAPI openApi) {
     final Set<String> xmlSchemas = new LinkedHashSet<>();
     if (openApi.getPaths() == null) {
@@ -117,6 +124,12 @@ final class XmlUsageCollector {
     }
   }
 
+  /**
+   * Checks whether the given media type string represents an XML payload (case-insensitively containing {@code xml}).
+   *
+   * @param mediaType MIME media type string, or {@code null}
+   * @return {@code true} if {@code mediaType} is non-null and denotes an XML media type
+   */
   static boolean isXmlMediaType(final String mediaType) {
     return mediaType != null
         && mediaType.toLowerCase(Locale.ROOT).contains(VendorExtensions.XML_MEDIA_TOKEN);

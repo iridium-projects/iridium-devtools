@@ -25,12 +25,24 @@ final class BuildReadiness {
   private BuildReadiness() {
   }
 
+  /**
+   * Checks whether the given byte array represents a complete class file header with the JVM magic prefix.
+   *
+   * @param bytes raw class file bytes to validate
+   * @return {@code true} if {@code bytes} is non-null, meets the minimum class length, and starts with {@code 0xCAFEBABE}
+   */
   static boolean isValidClassBytes(final byte[] bytes) {
     return bytes != null
         && bytes.length >= MIN_CLASS_FILE_BYTES
         && hasClassMagic(bytes);
   }
 
+  /**
+   * Checks whether the given path refers to an existing regular file with a valid class file header.
+   *
+   * @param file path to the compiled class file to check
+   * @return {@code true} if the file is readable, meets the minimum class length, and starts with {@code 0xCAFEBABE}
+   */
   static boolean isValidClassFile(final Path file) {
     if (!Files.isRegularFile(file)) {
       return false;
@@ -50,6 +62,14 @@ final class BuildReadiness {
     }
   }
 
+  /**
+   * Verifies that all {@code META-INF/services} descriptors under the watched roots are non-empty
+   * and that every declared service provider class is present and valid.
+   *
+   * @param watchRoots  watched build output root directories
+   * @param classLoader class loader used to resolve providers outside the watched roots, or {@code null}
+   * @return an {@link Optional} describing the first readiness issue found, or empty if all services are ready
+   */
   static Optional<String> checkServices(final List<Path> watchRoots, final ClassLoader classLoader) {
     for (final Path root : watchRoots) {
       final Path servicesDir = root.resolve(SERVICES_DIR);

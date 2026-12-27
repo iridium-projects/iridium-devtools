@@ -41,6 +41,13 @@ final class OperationExtractor {
   private OperationExtractor() {
   }
 
+  /**
+   * Extracts all HTTP operations across all paths declared in the given OpenAPI specification.
+   *
+   * @param openApi      parsed OpenAPI specification
+   * @param typeResolver resolver mapping OpenAPI parameter, request, and response schemas to Java types
+   * @return list of extracted operation models, or an empty list if no paths are declared
+   */
   static List<ApiOperationModel> extract(final OpenAPI openApi, final SchemaTypeResolver typeResolver) {
     if (openApi.getPaths() == null) {
       return List.of();

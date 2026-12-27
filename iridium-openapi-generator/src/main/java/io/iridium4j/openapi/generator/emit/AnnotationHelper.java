@@ -18,6 +18,11 @@ final class AnnotationHelper {
   private AnnotationHelper() {
   }
 
+  /**
+   * Builds an {@code @Generated} annotation stamped with this generator's author name and current UTC timestamp.
+   *
+   * @return configured {@code @Generated} annotation use
+   */
   static AnnotationUse generated() {
     return AnnotationHelper.build(
       IridiumTypes.GENERATED,
@@ -30,6 +35,13 @@ final class AnnotationHelper {
     );
   }
 
+  /**
+   * Creates an {@link AnnotationUse} of the given type and applies the provided builder configurator.
+   *
+   * @param type      annotation type reference
+   * @param configure callback that populates annotation members on the builder
+   * @return built annotation use
+   */
   static AnnotationUse build(
     final TypeRef type,
     final Consumer<AnnotationUseBuilder> configure
@@ -40,6 +52,13 @@ final class AnnotationHelper {
     return builder.build();
   }
 
+  /**
+   * Creates a single-member {@link AnnotationUse} whose {@code value} attribute is set to the given value.
+   *
+   * @param type  annotation type reference
+   * @param value value assigned to the annotation's {@code value} member
+   * @return built annotation use
+   */
   static AnnotationUse value(
     final TypeRef type,
     final Object value
@@ -47,6 +66,13 @@ final class AnnotationHelper {
     return AnnotationHelper.build(type, builder -> builder.member("value", value));
   }
 
+  /**
+   * Creates an annotation enum-constant value reference.
+   *
+   * @param enumType     enum type reference
+   * @param constantName name of the enum constant
+   * @return enum value wrapper for use in annotation members
+   */
   static AnnotationUse.EnumValue enumValue(
     final TypeRef enumType,
     final String constantName
@@ -54,6 +80,13 @@ final class AnnotationHelper {
     return new AnnotationUse.EnumValue(enumType, constantName);
   }
 
+  /**
+   * Adds a string member to the annotation builder only when {@code value} is non-null and non-blank.
+   *
+   * @param builder target annotation builder
+   * @param member  annotation member name
+   * @param value   candidate string value, or {@code null}/blank to skip
+   */
   static void putIfNotBlank(
     final AnnotationUseBuilder builder,
     final String member,

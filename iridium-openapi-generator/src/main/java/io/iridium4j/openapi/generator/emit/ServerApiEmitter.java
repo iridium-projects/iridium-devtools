@@ -23,6 +23,13 @@ final class ServerApiEmitter {
   private ServerApiEmitter() {
   }
 
+  /**
+   * Emits a Forgery {@link SourceFile} defining a {@code @RestController} server interface for the given API group.
+   *
+   * @param api    grouped API interface model containing operations and base path metadata
+   * @param config generator configuration supplying package, validation, and annotation flags
+   * @return generated Java source file for the server interface
+   */
   static SourceFile emit(final ApiInterfaceModel api, final GeneratorConfig config) {
     return Forgery.file(config.apiPackage(), file -> file.interface_(api.name(), iface -> {
       iface.public_();

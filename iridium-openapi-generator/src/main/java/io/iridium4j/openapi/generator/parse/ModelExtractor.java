@@ -26,6 +26,14 @@ final class ModelExtractor {
   private ModelExtractor() {
   }
 
+  /**
+   * Extracts all record and enum model definitions declared under {@code components.schemas}.
+   *
+   * @param openApi      parsed OpenAPI specification
+   * @param typeResolver resolver mapping OpenAPI schemas to Forgery {@link TypeRef} types
+   * @param xmlSchemas   schema names referenced directly or transitively by XML media types
+   * @return list of extracted model definitions, or an empty list if no schemas are defined
+   */
   static List<ModelType> extract(
       final OpenAPI openApi,
       final SchemaTypeResolver typeResolver,
@@ -122,10 +130,26 @@ final class ModelExtractor {
     return new FieldConstraints(escapeHtml, notBlank, notNull, minSize, maxSize, min, max, email, pattern);
   }
 
+  /**
+   * Reads a boolean vendor extension flag from the given schema's extension map.
+   *
+   * @param schema      OpenAPI schema whose extensions are inspected
+   * @param primaryKey  preferred extension key
+   * @param fallbackKey fallback extension key checked when {@code primaryKey} is absent
+   * @return {@code true} if the resolved extension value is truthy
+   */
   static boolean readFlag(final Schema<?> schema, final String primaryKey, final String fallbackKey) {
     return readFlag(schema.getExtensions(), primaryKey, fallbackKey);
   }
 
+  /**
+   * Reads a boolean vendor extension flag from a raw extension map, checking {@code primaryKey} before {@code fallbackKey}.
+   *
+   * @param extensions  extension map to inspect, or {@code null}
+   * @param primaryKey  preferred extension key
+   * @param fallbackKey fallback extension key checked when {@code primaryKey} is absent
+   * @return {@code true} if the resolved extension value is {@code Boolean.TRUE} or parses to {@code true}
+   */
   static boolean readFlag(
       final Map<String, Object> extensions,
       final String primaryKey,

@@ -22,6 +22,12 @@ public final class JavaIdentifiers {
   private JavaIdentifiers() {
   }
 
+  /**
+   * Converts a raw OpenAPI identifier or path segment into a valid PascalCase Java type name.
+   *
+   * @param raw input text to convert, or {@code null}/blank
+   * @return valid PascalCase Java identifier, defaulting to {@code Value} when no word characters are present
+   */
   public static String toPascalCase(final String raw) {
     if (raw == null || raw.isBlank()) {
       return "Value";
@@ -36,12 +42,24 @@ public final class JavaIdentifiers {
     return result.isEmpty() ? "Value" : guardLeadingDigit(result);
   }
 
+  /**
+   * Converts a raw OpenAPI identifier into a sanitized camelCase Java member or parameter name.
+   *
+   * @param raw input text to convert, or {@code null}/blank
+   * @return valid camelCase Java identifier
+   */
   public static String toCamelCase(final String raw) {
     final String pascal = toPascalCase(raw);
     final String camel = Character.toLowerCase(pascal.charAt(0)) + pascal.substring(1);
     return sanitize(camel);
   }
 
+  /**
+   * Converts a raw OpenAPI enum literal into a valid uppercase Java enum constant name.
+   *
+   * @param raw enum literal value, or {@code null}/blank
+   * @return valid Java enum constant identifier, defaulting to {@code UNKNOWN} when empty
+   */
   public static String toEnumConstant(final String raw) {
     if (raw == null || raw.isBlank()) {
       return "UNKNOWN";
@@ -56,6 +74,12 @@ public final class JavaIdentifiers {
     return Character.isDigit(trimmed.charAt(0)) ? "_" + trimmed : trimmed;
   }
 
+  /**
+   * Ensures an identifier is a valid Java name by prefixing leading digits and escaping reserved keywords.
+   *
+   * @param identifier candidate Java identifier, or {@code null}/blank
+   * @return safe Java identifier, defaulting to {@code value} when blank
+   */
   public static String sanitize(final String identifier) {
     if (identifier == null || identifier.isBlank()) {
       return "value";
@@ -65,6 +89,12 @@ public final class JavaIdentifiers {
     return JAVA_KEYWORDS.contains(safe) ? safe + "_" : safe;
   }
 
+  /**
+   * Extracts the trailing component name from an OpenAPI {@code $ref} pointer.
+   *
+   * @param ref OpenAPI reference string (for example, {@code #/components/schemas/Order}), or {@code null}/blank
+   * @return substring after the last {@code /}, or an empty string if {@code ref} is {@code null} or blank
+   */
   public static String refSimpleName(final String ref) {
     if (ref == null || ref.isBlank()) {
       return "";
