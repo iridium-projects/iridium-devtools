@@ -55,12 +55,13 @@ final class OperationExtractor {
 
     final List<ApiOperationModel> operations = new ArrayList<>();
     for (final Map.Entry<String, PathItem> entry : openApi.getPaths().entrySet()) {
-      extractPath(entry.getKey(), entry.getValue(), typeResolver, operations);
+      extractPath(openApi, entry.getKey(), entry.getValue(), typeResolver, operations);
     }
     return operations;
   }
 
   private static void extractPath(
+      final OpenAPI openApi,
       final String path,
       final PathItem pathItem,
       final SchemaTypeResolver typeResolver,
@@ -73,11 +74,12 @@ final class OperationExtractor {
     for (final Map.Entry<PathItem.HttpMethod, Operation> entry : byMethod.entrySet()) {
       final Operation operation = entry.getValue();
       final String httpMethod = entry.getKey().name();
-      out.add(toOperation(path, pathItem, httpMethod, operation, typeResolver));
+      out.add(toOperation(openApi, path, pathItem, httpMethod, operation, typeResolver));
     }
   }
 
   private static ApiOperationModel toOperation(
+      final OpenAPI openApi,
       final String fullPath,
       final PathItem pathItem,
       final String httpMethod,
@@ -87,9 +89,9 @@ final class OperationExtractor {
     final List<String> tags = operation.getTags() == null ? List.of() : List.copyOf(operation.getTags());
     final boolean blocking = ModelExtractor.readFlag(
         operation.getExtensions(), VendorExtensions.IRIDIUM_BLOCKING, VendorExtensions.BLOCKING);
-    final List<ApiParameterModel> parameters = extractParameters(pathItem, operation, typeResolver);
-    final ApiRequestBodyModel requestBody = extractRequestBody(operation.getRequestBody(), typeResolver);
-    final List<ApiResponseModel> responses = extractResponses(operation, typeResolver);
+    final List<ApiParameterModel> parameters = extractParameters(openApi, pathItem, operation, typeResolver);
+    final ApiRequestBodyModel requestBody = extractRequestBody(openApi, operation.getRequestBody(), typeResolver);
+    final List<ApiResponseModel> responses = extractResponses(openApi, operation, typeResolver);
     final boolean producesXml = hasXmlSuccessResponse(responses);
     final TypeRef returnType = resolveReturnType(responses);
 
@@ -122,12 +124,13 @@ final class OperationExtractor {
   }
 
   private static List<ApiParameterModel> extractParameters(
+      final OpenAPI openApi,
       final PathItem pathItem,
       final Operation operation,
       final SchemaTypeResolver typeResolver) {
     final Map<String, Parameter> merged = new LinkedHashMap<>();
-    putParameters(merged, pathItem.getParameters());
-    putParameters(merged, operation.getParameters());
+    putParameters(openApi, merged, pathItem.getParameters());
+    putParameters(openApi, merged, operation.getParameters());
 
     final List<ApiParameterModel> result = new ArrayList<>(merged.size());
     for (final Parameter parameter : merged.values()) {
@@ -136,12 +139,18 @@ final class OperationExtractor {
     return result;
   }
 
-  private static void putParameters(final Map<String, Parameter> target, final List<Parameter> parameters) {
+  private static void putParameters(
+      final OpenAPI openApi,
+      final Map<String, Parameter> target,
+      final List<Parameter> parameters) {
     if (parameters == null) {
       return;
     }
     for (final Parameter parameter : parameters) {
-      target.put(parameter.getIn() + ":" + parameter.getName(), parameter);
+      final Parameter resolved = ComponentRefResolver.resolveParameter(openApi, parameter);
+      if (resolved != null) {
+        target.put(resolved.getIn() + ":" + resolved.getName(), resolved);
+      }
     }
   }
 
@@ -174,8 +183,10 @@ final class OperationExtractor {
   }
 
   private static ApiRequestBodyModel extractRequestBody(
-      final RequestBody body,
+      final OpenAPI openApi,
+      final RequestBody rawBody,
       final SchemaTypeResolver typeResolver) {
+    final RequestBody body = ComponentRefResolver.resolveRequestBody(openApi, rawBody);
     if (body == null || body.getContent() == null || body.getContent().isEmpty()) {
       return null;
     }
@@ -193,6 +204,7 @@ final class OperationExtractor {
   }
 
   private static List<ApiResponseModel> extractResponses(
+      final OpenAPI openApi,
       final Operation operation,
       final SchemaTypeResolver typeResolver) {
     if (operation.getResponses() == null || operation.getResponses().isEmpty()) {
@@ -200,7 +212,8 @@ final class OperationExtractor {
     }
     final List<ApiResponseModel> responses = new ArrayList<>();
     for (final Map.Entry<String, ApiResponse> entry : operation.getResponses().entrySet()) {
-      responses.add(toResponse(entry.getKey(), entry.getValue(), typeResolver));
+      final ApiResponse resolved = ComponentRefResolver.resolveResponse(openApi, entry.getValue());
+      responses.add(toResponse(entry.getKey(), resolved, typeResolver));
     }
     return responses;
   }

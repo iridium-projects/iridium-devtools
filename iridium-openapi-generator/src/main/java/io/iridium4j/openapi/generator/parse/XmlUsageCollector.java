@@ -41,33 +41,37 @@ final class XmlUsageCollector {
         : openApi.getComponents().getSchemas();
 
     for (final PathItem pathItem : openApi.getPaths().values()) {
-      collectPathItem(pathItem, components, xmlSchemas);
+      collectPathItem(openApi, pathItem, components, xmlSchemas);
     }
 
     return xmlSchemas;
   }
 
   private static void collectPathItem(
+      final OpenAPI openApi,
       final PathItem pathItem,
       final Map<String, Schema> components,
       final Set<String> xmlSchemas) {
     for (final Operation operation : pathItem.readOperations()) {
-      collectRequestBody(operation.getRequestBody(), components, xmlSchemas);
-      collectResponses(operation, components, xmlSchemas);
+      collectRequestBody(openApi, operation.getRequestBody(), components, xmlSchemas);
+      collectResponses(openApi, operation, components, xmlSchemas);
     }
   }
 
   private static void collectRequestBody(
+      final OpenAPI openApi,
       final RequestBody requestBody,
       final Map<String, Schema> components,
       final Set<String> xmlSchemas) {
-    if (requestBody == null) {
+    final RequestBody resolved = ComponentRefResolver.resolveRequestBody(openApi, requestBody);
+    if (resolved == null) {
       return;
     }
-    collectContent(requestBody.getContent(), components, xmlSchemas);
+    collectContent(resolved.getContent(), components, xmlSchemas);
   }
 
   private static void collectResponses(
+      final OpenAPI openApi,
       final Operation operation,
       final Map<String, Schema> components,
       final Set<String> xmlSchemas) {
@@ -75,7 +79,10 @@ final class XmlUsageCollector {
       return;
     }
     for (final ApiResponse response : operation.getResponses().values()) {
-      collectContent(response.getContent(), components, xmlSchemas);
+      final ApiResponse resolved = ComponentRefResolver.resolveResponse(openApi, response);
+      if (resolved != null) {
+        collectContent(resolved.getContent(), components, xmlSchemas);
+      }
     }
   }
 

@@ -7,9 +7,14 @@ import io.iridium4j.openapi.generator.emit.GenerationResult;
 import io.iridium4j.openapi.generator.emit.OpenApiGenerator;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
@@ -20,6 +25,9 @@ import java.util.concurrent.Callable;
     mixinStandardHelpOptions = true,
     description = "Generates Iridium controller interfaces and models from an OpenAPI specification.")
 public final class OpenApiGeneratorCommand implements Callable<Integer> {
+
+  @Spec
+  private CommandSpec commandSpec;
 
   @Option(names = "--spec", required = true, description = "Path to the OpenAPI YAML or JSON file.")
   private Path spec;
@@ -57,21 +65,35 @@ public final class OpenApiGeneratorCommand implements Callable<Integer> {
   @Option(names = "--blocking", arity = "1", defaultValue = "false", description = "Annotate interfaces with @Blocking.")
   private boolean blocking;
 
+  @Option(
+      names = "--allow-remote-host",
+      description = "Allowed remote host[:port] pattern for external HTTP(S) $ref resolution (repeatable).")
+  private List<String> allowedRemoteHosts = new ArrayList<>();
+
+  @Option(
+      names = "--download-timeout-seconds",
+      defaultValue = "15",
+      description = "Maximum wall-clock duration in seconds for parsing and external $ref resolution.")
+  private long downloadTimeoutSeconds;
+
   @Override
   public Integer call() {
+    final Duration resolvedTimeout = this.resolveTimeoutOption();
     final GeneratorConfig config = GeneratorConfig.from(
         this.spec,
         this.output,
         this.basePackage,
         this.apiPackage,
         this.modelPackage,
-        GenerationMode.parse(mode),
-        ApiGrouping.parse(grouping),
+        GenerationMode.parse(this.mode),
+        ApiGrouping.parse(this.grouping),
         this.interfaceSuffix,
         this.generateModels,
         this.validation,
         this.openApiAnnotations,
-        this.blocking);
+        this.blocking,
+        this.allowedRemoteHosts,
+        resolvedTimeout);
 
     final GenerationResult result = OpenApiGenerator.generate(config);
     System.out.printf(
@@ -81,6 +103,16 @@ public final class OpenApiGeneratorCommand implements Callable<Integer> {
         result.models(),
         config.outputDir());
     return 0;
+  }
+
+  private Duration resolveTimeoutOption() {
+    if (this.commandSpec != null
+        && this.commandSpec.commandLine().getParseResult() != null
+        && this.commandSpec.commandLine().getParseResult().hasMatchedOption("--download-timeout-seconds")) {
+      return Duration.ofSeconds(this.downloadTimeoutSeconds);
+    }
+
+    return null;
   }
 
   /**
