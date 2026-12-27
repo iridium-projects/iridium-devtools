@@ -46,16 +46,22 @@ final class ClientApiEmitter {
 
   private static void configureMethod(final MethodBuilder method, final ApiOperationModel operation) {
     method.public_().abstract_();
-    method.returns(operation.returnType());
+    method.returns(operation.clientReturnType());
     method.annotation(requestMappingAnnotation(operation));
 
     for (final ApiParameterModel parameter : operation.parameters()) {
-      method.parameter(parameter.type(), parameter.javaName());
+      method.parameter(
+          parameter.type(),
+          parameter.javaName(),
+          param -> ParameterAnnotationEmitter.configureParameter(param, parameter));
     }
 
     final ApiRequestBodyModel body = operation.requestBody();
     if (body != null) {
-      method.parameter(body.type(), body.paramName());
+      method.parameter(
+          body.type(),
+          body.paramName(),
+          param -> ParameterAnnotationEmitter.configureBodyParameter(param, body, false));
     }
   }
 
@@ -70,6 +76,14 @@ final class ClientApiEmitter {
     return AnnotationHelper.build(IridiumTypes.REQUEST_MAPPING, builder -> {
       builder.member("value", operation.fullPath());
       builder.member("method", AnnotationHelper.enumValue(IridiumTypes.REQUEST_METHOD, operation.httpMethod()));
+
+      final ApiRequestBodyModel body = operation.requestBody();
+      if (body != null
+          && body.mediaType() != null
+          && !body.mediaType().isBlank()
+          && !VendorExtensions.JSON_MEDIA_TYPE.equalsIgnoreCase(body.mediaType().trim())) {
+        builder.member("contentType", body.mediaType().trim());
+      }
     });
   }
 }

@@ -272,6 +272,16 @@ final class OpenApiGeneratorTest {
     assertTrue(clientCode.contains("https://api.example.com"));
     assertTrue(clientCode.contains("@RequestMapping("));
     assertTrue(clientCode.contains("RequestMethod.POST"));
+    assertTrue(clientCode.contains("@RequestParam("));
+    assertTrue(clientCode.contains("@RequestHeader("));
+    assertTrue(clientCode.contains("@CookieValue("));
+    assertTrue(clientCode.contains("@PathVariable(\"id\")"));
+    assertTrue(clientCode.contains("@RequestBody"));
+    assertTrue(clientCode.contains("ItemList listItems("));
+    assertTrue(clientCode.contains("Item createItem("));
+    assertTrue(clientCode.contains("void deleteItem("));
+    assertFalse(clientCode.contains("Response<"));
+    assertFalse(clientCode.contains("io.iridium4j.web.response.Response"));
   }
 
   @Test
@@ -1369,6 +1379,127 @@ final class OpenApiGeneratorTest {
     assertTrue(compiledClasses.contains("com/example/safe/model/SafeStatus.class"));
     assertTrue(compiledClasses.stream().noneMatch(c -> c.contains("Injected")),
         () -> "Unexpected injected class compiled: " + compiledClasses);
+  }
+
+  @Test
+  void emitsClientBindingAnnotationsNonJsonContentTypeAndUnwrappedReturnTypes() throws IOException {
+    final Path spec = writeYaml("client-full.yaml", """
+        openapi: 3.0.3
+        info:
+          title: Client API
+          version: 1.0.0
+        servers:
+          - url: https://client.example.com
+        paths:
+          /items/{id}:
+            put:
+              operationId: updateXmlItem
+              tags: [Items]
+              parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: dryRun
+                  in: query
+                  required: false
+                  schema:
+                    type: boolean
+                - name: X-Trace
+                  in: header
+                  required: true
+                  schema:
+                    type: string
+                - name: sid
+                  in: cookie
+                  required: false
+                  schema:
+                    type: string
+              requestBody:
+                required: false
+                content:
+                  application/xml:
+                    schema:
+                      $ref: '#/components/schemas/Item'
+              responses:
+                '200':
+                  description: Updated
+                  content:
+                    application/json:
+                      schema:
+                        $ref: '#/components/schemas/Item'
+                '400':
+                  description: Bad Request
+                  content:
+                    application/json:
+                      schema:
+                        $ref: '#/components/schemas/ErrorInfo'
+          /items/multi:
+            get:
+              operationId: fetchMulti
+              tags: [Items]
+              responses:
+                '200':
+                  description: Item
+                  content:
+                    application/json:
+                      schema:
+                        $ref: '#/components/schemas/Item'
+                '201':
+                  description: Alt
+                  content:
+                    application/json:
+                      schema:
+                        $ref: '#/components/schemas/AltItem'
+          /items/empty:
+            delete:
+              operationId: purgeItems
+              tags: [Items]
+              responses:
+                '204':
+                  description: Purged
+        components:
+          schemas:
+            Item:
+              type: object
+              properties:
+                id:
+                  type: string
+            AltItem:
+              type: object
+              properties:
+                code:
+                  type: string
+            ErrorInfo:
+              type: object
+              properties:
+                message:
+                  type: string
+        """);
+
+    final Path outDir = tempDir.resolve("out-client-full");
+    final GenerationResult result = OpenApiGenerator.generate(GeneratorConfig.from(
+        spec, outDir, "com.example.client", null, null,
+        GenerationMode.CLIENT, ApiGrouping.TAG, "Api", true, true, false, false));
+
+    assertEquals(0, result.serverInterfaces());
+    assertEquals(1, result.clientInterfaces());
+
+    final String clientCode = read(outDir, "com/example/client/api/ItemsApiClient.java");
+    assertTrue(clientCode.contains("@HttpClient("));
+    assertTrue(clientCode.contains("contentType = \"application/xml\""));
+    assertTrue(clientCode.contains("@PathVariable(\"id\")"));
+    assertTrue(clientCode.contains("@RequestParam("));
+    assertTrue(clientCode.contains("@RequestHeader("));
+    assertTrue(clientCode.contains("@CookieValue("));
+    assertTrue(clientCode.contains("@RequestBody("));
+    assertTrue(clientCode.contains("required = false"));
+    assertTrue(clientCode.contains("Item updateXmlItem("));
+    assertTrue(clientCode.contains("byte[] fetchMulti("));
+    assertTrue(clientCode.contains("void purgeItems("));
+    assertFalse(clientCode.contains("Response<"));
+    assertFalse(clientCode.contains("@Valid"));
   }
 
   private static void writeStub(final Path root, final String relative, final String source) throws IOException {

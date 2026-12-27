@@ -20,6 +20,7 @@ public record ApiOperationModel(
   boolean blocking,
   boolean producesXml,
   TypeRef returnType,
+  TypeRef clientReturnType,
   List<ApiParameterModel> parameters,
   ApiRequestBodyModel requestBody,
   List<ApiResponseModel> responses) {
@@ -41,6 +42,7 @@ public record ApiOperationModel(
       blocking,
       producesXml,
       returnType,
+      clientReturnType,
       parameters,
       requestBody,
       responses);

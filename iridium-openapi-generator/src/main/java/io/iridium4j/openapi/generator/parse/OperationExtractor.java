@@ -99,6 +99,7 @@ final class OperationExtractor {
     final List<ApiResponseModel> responses = extractResponses(openApi, operation, typeResolver);
     final boolean producesXml = hasXmlSuccessResponse(responses);
     final TypeRef returnType = resolveReturnType(responses);
+    final TypeRef clientReturnType = resolveClientReturnType(responses);
 
     return new ApiOperationModel(
         operationId,
@@ -113,6 +114,7 @@ final class OperationExtractor {
         blocking,
         producesXml,
         returnType,
+        clientReturnType,
         parameters,
         requestBody,
         responses);
@@ -284,6 +286,27 @@ final class OperationExtractor {
       return RESPONSE_VOID;
     }
     return RESPONSE_WILDCARD;
+  }
+
+  private static TypeRef resolveClientReturnType(final List<ApiResponseModel> responses) {
+    if (responses.isEmpty()) {
+      return TypeRef.VOID;
+    }
+
+    final Set<TypeRef> successTypes = new LinkedHashSet<>();
+    for (final ApiResponseModel response : responses) {
+      if (isSuccessCode(response.code()) && response.bodyType() != null) {
+        successTypes.add(response.bodyType());
+      }
+    }
+
+    if (successTypes.size() == 1) {
+      return successTypes.iterator().next();
+    }
+    if (successTypes.isEmpty()) {
+      return TypeRef.VOID;
+    }
+    return TypeRef.BYTE.array();
   }
 
   private static boolean hasXmlSuccessResponse(final List<ApiResponseModel> responses) {

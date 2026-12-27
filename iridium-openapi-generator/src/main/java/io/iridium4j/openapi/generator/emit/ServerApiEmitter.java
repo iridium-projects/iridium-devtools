@@ -3,7 +3,6 @@ package io.iridium4j.openapi.generator.emit;
 import io.iridium4j.forgery.Forgery;
 import io.iridium4j.forgery.SourceFile;
 import io.iridium4j.forgery.member.MethodBuilder;
-import io.iridium4j.forgery.member.ParameterBuilder;
 import io.iridium4j.forgery.model.AnnotationUse;
 import io.iridium4j.forgery.model.TypeRef;
 import io.iridium4j.forgery.type.InterfaceBuilder;
@@ -98,34 +97,18 @@ final class ServerApiEmitter {
     final ApiOperationModel operation,
     final boolean validation) {
     for (final ApiParameterModel parameter : operation.parameters()) {
-      method.parameter(parameter.type(), parameter.javaName(), param -> configureParameter(param, parameter));
+      method.parameter(
+        parameter.type(),
+        parameter.javaName(),
+        param -> ParameterAnnotationEmitter.configureParameter(param, parameter));
     }
 
     final ApiRequestBodyModel body = operation.requestBody();
     if (body != null) {
-      method.parameter(body.type(), body.paramName(), param -> configureBodyParameter(param, body, validation));
-    }
-  }
-
-  private static void configureParameter(
-    final ParameterBuilder param,
-    final ApiParameterModel model) {
-    param.annotation(bindingAnnotation(model));
-  }
-
-  private static void configureBodyParameter(
-    final ParameterBuilder param,
-    final ApiRequestBodyModel body,
-    final boolean validation) {
-    if (validation) {
-      param.annotation(IridiumTypes.VALID);
-    }
-
-    if (body.required()) {
-      param.annotation(IridiumTypes.REQUEST_BODY);
-    } else {
-      param.annotation(AnnotationHelper.build(
-        IridiumTypes.REQUEST_BODY, builder -> builder.member("required", false)));
+      method.parameter(
+        body.type(),
+        body.paramName(),
+        param -> ParameterAnnotationEmitter.configureBodyParameter(param, body, validation));
     }
   }
 
@@ -148,28 +131,6 @@ final class ServerApiEmitter {
     }
 
     return AnnotationHelper.value(mapping, operation.relativePath());
-  }
-
-  private static AnnotationUse bindingAnnotation(final ApiParameterModel model) {
-    return switch (model.location()) {
-      case PATH -> AnnotationHelper.value(IridiumTypes.PATH_VARIABLE, model.name());
-      case QUERY -> namedParameterAnnotation(IridiumTypes.REQUEST_PARAM, model);
-      case HEADER -> namedParameterAnnotation(IridiumTypes.REQUEST_HEADER, model);
-      case COOKIE -> namedParameterAnnotation(IridiumTypes.COOKIE_VALUE, model);
-    };
-  }
-
-  private static AnnotationUse namedParameterAnnotation(
-    final TypeRef annotationType,
-    final ApiParameterModel model) {
-    return AnnotationHelper.build(annotationType, builder -> {
-      builder.member("value", model.name());
-      if (!model.required()) {
-        builder.member("required", false);
-      }
-
-      AnnotationHelper.putIfNotBlank(builder, "defaultValue", model.defaultValue());
-    });
   }
 
   private static void applyMethodJavadoc(final MethodBuilder method, final ApiOperationModel operation) {
