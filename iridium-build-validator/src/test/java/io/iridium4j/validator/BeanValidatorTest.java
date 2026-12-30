@@ -2,6 +2,7 @@ package io.iridium4j.validator;
 
 import io.iridium4j.core.bean.BeanPool;
 import io.iridium4j.core.bean.BeanRegistrar;
+import io.iridium4j.core.component.DefaultBean;
 import io.iridium4j.graph.metadata.BeanDependencyDescriptor;
 import io.iridium4j.graph.metadata.BeanDescriptor;
 import io.iridium4j.graph.metadata.ModuleBeanMetadata;
@@ -84,6 +85,26 @@ final class BeanValidatorTest {
     public void register(final BeanPool pool) {
       pool.register("tokenCheck", Consumer.class, () -> new Consumer(new Impl()));
       pool.register("router", SyntheticEventBus.class, SyntheticEventBus::new);
+    }
+  }
+
+  @DefaultBean
+  static final class DefaultImpl implements Api {
+  }
+
+  public static final class DefaultImplRegistrar implements BeanRegistrar {
+    @Override
+    public void register(final BeanPool pool) {
+      pool.registerDefault("defaultImpl", DefaultImpl.class, DefaultImpl::new);
+      pool.registerDefault("overrideMe", DefaultImpl.class, DefaultImpl::new);
+    }
+  }
+
+  public static final class CustomImplRegistrar implements BeanRegistrar {
+    @Override
+    public void register(final BeanPool pool) {
+      pool.register("overrideMe", Impl.class, Impl::new);
+      pool.register("consumer", Consumer.class, () -> new Consumer(new Impl()));
     }
   }
 
@@ -186,6 +207,24 @@ final class BeanValidatorTest {
 
       assertFalse(collector.issues().stream().anyMatch(i -> i.code() == ValidationIssue.Code.BEAN_DUPLICATE_NAME),
           () -> "Unexpected duplicate bean issues: " + collector.issues());
+    }
+  }
+
+  @Test
+  void shadowsDefaultBeanWithoutAmbiguityOrDuplicateErrors(@TempDir final Path tempDir) throws IOException {
+    final Path dirA = tempDir.resolve("mod-default");
+    final Path dirB = tempDir.resolve("mod-custom");
+    writeServiceFile(dirA, "io.iridium4j.core.bean.BeanRegistrar", DefaultImplRegistrar.class.getName());
+    writeServiceFile(dirB, "io.iridium4j.core.bean.BeanRegistrar", CustomImplRegistrar.class.getName());
+
+    try (URLClassLoader loader = new URLClassLoader(
+        new URL[]{dirA.toUri().toURL(), dirB.toUri().toURL()},
+        BeanValidatorTest.class.getClassLoader())) {
+      final BeanPool inspected = BeanPool.inspect(loader);
+      final var ctx = new ValidationContext("default-shadow-ok", loader, inspected, List.of(), List.of(), options());
+      final var collector = run(ctx);
+
+      assertTrue(collector.issues().isEmpty(), () -> "Unexpected issues for @DefaultBean override: " + collector.issues());
     }
   }
 

@@ -110,7 +110,12 @@ public final class BeanGraphBuilder {
 
       for (final BeanDescriptor bean : metadata.beans()) {
         final DiscoveredBean discovered = new DiscoveredBean(bean, registrar, source);
-        beansByName.put(bean.name(), discovered);
+        final DiscoveredBean existing = beansByName.get(bean.name());
+        if (existing == null
+            || !"default".equals(bean.kind())
+            || "default".equals(existing.descriptor().kind())) {
+          beansByName.put(bean.name(), discovered);
+        }
         occurrencesByName.computeIfAbsent(bean.name(), ignored -> new ArrayList<>()).add(discovered);
       }
 
@@ -127,7 +132,9 @@ public final class BeanGraphBuilder {
     final List<DuplicateBean> duplicates = new ArrayList<>();
     for (final Map.Entry<String, List<DiscoveredBean>> entry : occurrencesByName.entrySet()) {
       final List<DiscoveredBean> occurrences = entry.getValue();
-      if (occurrences.size() <= 1 || isBenignSyntheticGroup(occurrences)) {
+      if (occurrences.size() <= 1
+          || isBenignSyntheticGroup(occurrences)
+          || isBenignDefaultOverride(occurrences)) {
         continue;
       }
 
@@ -156,6 +163,19 @@ public final class BeanGraphBuilder {
     }
 
     return true;
+  }
+
+  private static boolean isBenignDefaultOverride(final List<DiscoveredBean> occurrences) {
+    int defaultCount = 0;
+    int nonDefaultCount = 0;
+    for (final DiscoveredBean occurrence : occurrences) {
+      if ("default".equals(occurrence.descriptor().kind())) {
+        defaultCount++;
+      } else {
+        nonDefaultCount++;
+      }
+    }
+    return defaultCount >= 1 && nonDefaultCount == 1;
   }
 
   private static BeanGraph assemble(
@@ -271,12 +291,19 @@ public final class BeanGraphBuilder {
       final BeanDependencyDescriptor dep,
       final List<DiscoveredBean> beans
   ) {
-    final List<String> matches = new ArrayList<>();
+    final List<DiscoveredBean> matchedBeans = new ArrayList<>();
     for (final DiscoveredBean candidate : beans) {
       if (matchesType(dep.type(), candidate.descriptor())) {
-        matches.add(candidate.descriptor().name());
+        matchedBeans.add(candidate);
       }
     }
+
+    final boolean hasNonDefault = matchedBeans.stream()
+        .anyMatch(candidate -> !"default".equals(candidate.descriptor().kind()));
+    final List<String> matches = matchedBeans.stream()
+        .filter(candidate -> !hasNonDefault || !"default".equals(candidate.descriptor().kind()))
+        .map(candidate -> candidate.descriptor().name())
+        .toList();
 
     final DependencyStatus status = switch (dep.lookup()) {
       case SINGLE -> {

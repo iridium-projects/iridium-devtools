@@ -11,6 +11,8 @@ public enum NodeKind {
   CONFIG("config", new Color(0x8A, 0x62, 0x20), new Color(0xF7, 0xF3, 0xEA)),
   FACTORY("factory", new Color(0x5E, 0x4B, 0x8B), new Color(0xF2, 0xF0, 0xF7)),
   CUSTOM("custom", new Color(0x2F, 0x6F, 0x67), new Color(0xEC, 0xF4, 0xF3)),
+  DEFAULT("default", new Color(0x52, 0x67, 0x7A), new Color(0xF0, 0xF4, 0xF7)),
+  SYNTHETIC("synthetic", new Color(0x6B, 0x72, 0x80), new Color(0xF3, 0xF4, 0xF6)),
   SHUTDOWN_HOOK("shutdownHook", new Color(0x4B, 0x55, 0x63), new Color(0xF1, 0xF3, 0xF5)),
   MISSING("missing", new Color(0xA6, 0x26, 0x26), new Color(0xFA, 0xEC, 0xEC)),
   AMBIGUOUS("ambiguous", new Color(0xA8, 0x4B, 0x1A), new Color(0xFA, 0xF0, 0xE8));
@@ -84,6 +86,8 @@ public enum NodeKind {
       case "config" -> CONFIG;
       case "factory" -> FACTORY;
       case "custom" -> CUSTOM;
+      case "default" -> DEFAULT;
+      case "synthetic" -> SYNTHETIC;
       case "shutdownhook", "shutdown_hook", "shutdown-hook" -> SHUTDOWN_HOOK;
       default -> COMPONENT;
     };

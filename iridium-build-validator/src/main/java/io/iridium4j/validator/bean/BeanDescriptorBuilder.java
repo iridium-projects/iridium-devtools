@@ -5,10 +5,12 @@ import io.iridium4j.config.Value;
 import io.iridium4j.core.bean.BeanDefinition;
 import io.iridium4j.core.bean.BeanPool;
 import io.iridium4j.core.component.Component;
+import io.iridium4j.core.component.DefaultBean;
 import io.iridium4j.graph.metadata.BeanDependencyDescriptor;
 import io.iridium4j.graph.metadata.BeanDescriptor;
 import io.iridium4j.graph.model.BeanLookupKind;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.ParameterizedType;
@@ -41,7 +43,7 @@ public final class BeanDescriptorBuilder {
    * @return corresponding bean descriptor
    */
   public BeanDescriptor describe(final BeanDefinition definition) {
-    return this.describe(definition.name(), definition.type(), false);
+    return this.describe(definition.name(), definition.type(), false, false);
   }
 
   /**
@@ -51,23 +53,47 @@ public final class BeanDescriptorBuilder {
    * @return corresponding bean descriptor
    */
   public BeanDescriptor describe(final BeanPool.RegisteredBeanInfo registration) {
-    return this.describe(registration.name(), registration.type(), registration.synthetic());
+    return this.describe(
+      registration.name(),
+      registration.type(),
+      registration.synthetic(),
+      registration.defaultBean()
+    );
   }
 
   private BeanDescriptor describe(
     final String name,
     final Class<?> type,
-    final boolean synthetic
+    final boolean synthetic,
+    final boolean defaultBean
   ) {
     final List<String> supertypes = this.supertypesOf(type);
+    final boolean isDefault = defaultBean || this.hasMetaAnnotation(type, DefaultBean.class);
     final boolean isConfig = type.isAnnotationPresent(ConfigurationProperties.class);
     final String kind = synthetic
       ? "synthetic"
-      : (isConfig ? "config" : "component");
+      : (isDefault ? "default" : (isConfig ? "config" : "component"));
     final List<BeanDependencyDescriptor> dependencies = isConfig || synthetic
       ? List.of()
       : this.constructorDependencies(type);
     return new BeanDescriptor(name, type.getName(), kind, supertypes, dependencies);
+  }
+
+  private boolean hasMetaAnnotation(final Class<?> type, final Class<? extends Annotation> target) {
+    final Set<Class<? extends Annotation>> visited = new LinkedHashSet<>();
+    final Deque<Annotation> queue = new ArrayDeque<>(Arrays.asList(type.getAnnotations()));
+    while (!queue.isEmpty()) {
+      final Annotation current = queue.removeFirst();
+      final Class<? extends Annotation> annType = current.annotationType();
+      if (annType == target) {
+        return true;
+      }
+      if (annType.getName().startsWith("java.lang.annotation.") || !visited.add(annType)) {
+        continue;
+      }
+      queue.addAll(Arrays.asList(annType.getAnnotations()));
+    }
+    return false;
   }
 
   private List<BeanDependencyDescriptor> constructorDependencies(final Class<?> type) {

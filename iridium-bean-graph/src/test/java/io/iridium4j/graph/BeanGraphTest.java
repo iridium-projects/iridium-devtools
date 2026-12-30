@@ -237,4 +237,44 @@ final class BeanGraphTest {
     assertTrue(graph.duplicates().stream().anyMatch(d -> d.name().equals("customBus")));
     assertTrue(graph.duplicates().stream().anyMatch(d -> d.name().equals("mismatchSynth")));
   }
+
+  @Test
+  void shadowsDefaultBeansWhenNonDefaultImplementationExistsWithoutAmbiguityOrDuplicate() {
+    final var defaultModule = new ModuleBeanSource(
+        new ModuleBeanMetadata(
+            "cache.gen.BeanRegistrarGenerated",
+            List.of(
+                new BeanDescriptor("inMemoryCache", "cache.InMemoryCache", "default", List.of("cache.CacheBackend"), List.of()),
+                new BeanDescriptor("sharedName", "cache.DefaultShared", "default", List.of("cache.Shared"), List.of())),
+            List.of()),
+        "iridium-cache.jar");
+
+    final var appModule = new ModuleBeanSource(
+        new ModuleBeanMetadata(
+            "app.gen.BeanRegistrarGenerated",
+            List.of(
+                new BeanDescriptor("redisCache", "app.RedisCache", "component", List.of("cache.CacheBackend"), List.of()),
+                new BeanDescriptor("sharedName", "app.CustomShared", "component", List.of("cache.Shared"), List.of()),
+                new BeanDescriptor(
+                    "consumer",
+                    "app.Consumer",
+                    "component",
+                    List.of(),
+                    List.of(
+                        new BeanDependencyDescriptor(BeanLookupKind.SINGLE, "cache.CacheBackend"),
+                        new BeanDependencyDescriptor(BeanLookupKind.SINGLE, "cache.Shared")))),
+            List.of()),
+        "app-classes");
+
+    final BeanGraph graph = BeanGraphBuilder.build("default-override", List.of(appModule, defaultModule));
+
+    assertEquals(0, graph.summary().duplicateCount());
+    assertEquals(0, graph.summary().unresolvedCount());
+    final BeanNode consumer = graph.beans().stream()
+        .filter(b -> b.name().equals("consumer"))
+        .findFirst()
+        .orElseThrow();
+    assertEquals(List.of("redisCache"), consumer.dependencies().get(0).resolvedBeans());
+    assertEquals(List.of("sharedName"), consumer.dependencies().get(1).resolvedBeans());
+  }
 }
